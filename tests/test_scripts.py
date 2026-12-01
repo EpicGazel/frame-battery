@@ -18,7 +18,8 @@ class Install(Sandbox):
             unit = f.read()
         self.assertIn("--config %s/.config/frame-battery/limit.json" % self.home, unit)
         self.assertNotIn("@CONFIG@", unit)
-        self.assertIn("enable --now frame-battery.service", self.calls())
+        c = self.calls()
+        self.assertLess(c.index("enable frame-battery.service"), c.index("restart frame-battery.service"))
 
     def test_touches_no_other_unit(self):
         self.install()
@@ -28,6 +29,17 @@ class Install(Sandbox):
     def test_reinstall_is_fine(self):
         self.assertEqual(self.install().returncode, 0)
         self.assertEqual(self.install().returncode, 0)
+
+    def test_a_reinstall_restarts_the_service_so_new_code_runs(self):
+        self.assertEqual(self.install().returncode, 0)
+        self.assertEqual(self.install().returncode, 0)
+        self.assertEqual(self.calls().count("restart frame-battery.service"), 2)
+
+    def test_an_older_copy_still_running_is_not_accepted_as_the_new_one(self):
+        r = self.install(env={"STUB_VERSION": "0.0.1"})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("did not report version", r.stderr)
+        self.assertFalse(os.path.exists(self.path("var/lib/frame-battery")), "a fresh install is cleaned up")
 
     def test_rollback_when_the_service_never_reports(self):
         r = self.install(env={"STUB_NEW_WORKS": "0"})

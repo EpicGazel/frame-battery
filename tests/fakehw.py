@@ -13,6 +13,7 @@ class FakeHW:
         self.config = os.path.join(self.root, "home", "limit.json")
         self.log = os.path.join(self.root, "frame-battery.log")
         self.typec = os.path.join(self.root, "typec_contract")
+        self.iio = os.path.join(self.root, "iio")
         self.boot = os.path.join(self.root, "boot_id")
         for d in (os.path.join(self.sysfs, BAT), os.path.join(self.sysfs, CHG), self.run, os.path.dirname(self.config)):
             os.makedirs(d, exist_ok=True)
@@ -30,10 +31,23 @@ class FakeHW:
         self.put(CHG, "status", "Charging")
         self.put(CHG, "charge_type", "Standard")
         self.put(CHG, "charging_enable", 1)
+        self.set_input(15028016, 292359)
         with open(self.typec, "w") as f:
             f.write("Valid=1, Voltage=15000mV, Current=3000mA")
         with open(self.boot, "w") as f:
             f.write("11111111-2222-3333-4444-555555555555\n")
+
+    def set_input(self, uv, ua):
+        """The measured USB input (micro-volts, micro-amps), as two IIO channels on a device whose number is not fixed."""
+        d = os.path.join(self.iio, "iio:device0")
+        os.makedirs(d, exist_ok=True)
+        for name, v in (("in_voltage_pm8550b_usb_sns_v_div_16_input", uv), ("in_current_pm8550b_iin_fb_input", ua)):
+            if v is None:
+                if os.path.exists(os.path.join(d, name)):
+                    os.remove(os.path.join(d, name))
+            else:
+                with open(os.path.join(d, name), "w") as f:
+                    f.write("%d\n" % v)
 
     def put(self, dev, name, value):
         with open(os.path.join(self.sysfs, dev, name), "w") as f:

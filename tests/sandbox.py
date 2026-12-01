@@ -1,6 +1,7 @@
 """Shared helpers: a throwaway root with a fake sysfs and a stub systemctl, for testing the install scripts."""
 import getpass
 import os
+import re
 import stat
 import subprocess
 import tempfile
@@ -9,6 +10,8 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 ME = getpass.getuser()
+with open(os.path.join(ROOT, "root", "limiter.py")) as _f:
+    LIMITER_VERSION = re.search(r'^VERSION = "(.*)"', _f.read(), re.M).group(1)
 
 STUB = r'''#!/bin/bash
 # stub systemctl: logs every call and simulates the services
@@ -17,10 +20,12 @@ case "$1" in
   is-enabled) [ "${STUB_OLD_ENABLED:-0}" = 1 ] ;;
   is-active)  [ "${STUB_NEW_ACTIVE:-1}" = 1 ] ;;
   enable)
-    if [[ "$*" == *frame-battery.service* ]] && [ "${STUB_NEW_WORKS:-1}" = 1 ]; then
-      mkdir -p "$STUB_RUN"; echo '{"mode":"charging","version":"stub"}' > "$STUB_RUN/status.json"
-    fi
     [ "${STUB_ENABLE_FAILS:-0}" = 1 ] && [[ "$*" == *frame-battery.service* ]] && exit 1
+    exit 0 ;;
+  restart)
+    if [[ "$*" == *frame-battery.service* ]] && [ "${STUB_NEW_WORKS:-1}" = 1 ]; then
+      mkdir -p "$STUB_RUN"; echo "{\"mode\": \"charging\", \"version\": \"$STUB_VERSION\"}" > "$STUB_RUN/status.json"
+    fi
     exit 0 ;;
   *) exit 0 ;;
 esac
@@ -46,7 +51,7 @@ class Sandbox(unittest.TestCase):
                 f.write(v + "\n")
         os.makedirs(os.path.join(self.root, "etc/systemd/system"))
         os.makedirs(self.home)
-        self.env = dict(os.environ, SYSTEMCTL=self.stub, STUB_LOG=self.stublog, STUB_RUN=os.path.join(self.root, "run/frame-battery"), FB_WAIT_TRIES="3")
+        self.env = dict(os.environ, SYSTEMCTL=self.stub, STUB_LOG=self.stublog, STUB_RUN=os.path.join(self.root, "run/frame-battery"), STUB_VERSION=LIMITER_VERSION, FB_WAIT_TRIES="3")
 
     def tearDown(self):
         self.tmp.cleanup()

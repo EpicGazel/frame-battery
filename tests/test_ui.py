@@ -12,7 +12,7 @@ import duk  # noqa: E402
 BASE = {
     "ts": 1.0, "ok": True, "problem": None, "mode": "charging", "cfg": {"enabled": True, "pause": 90, "resume": 85, "hold": None},
     "applied": {"enabled": True, "pause": 90, "resume": 85}, "pending": False, "hold": None, "cap": 62, "online": True,
-    "src": {"mv": 15000, "ma": 3000},
+    "src": {"mv": 15028, "ma": 292, "neg_mv": 15000, "neg_ma": 3000},
     "bat": {"status": "Charging", "mv": 8022, "ma": 2652, "w": 21.3, "temp_c": 32.3, "health": "Good", "cycles": 42, "to_full_s": 5158, "to_empty_s": 0},
     "chg": {"status": "Charging", "type": "Standard", "pause": 0, "enable": 1},
     "log": ["2026-12-01T10:15:03-0500 capacity 90% >= 90%: paused charging (pause=1)"], "limiter": "0.1.0",
@@ -76,17 +76,31 @@ class UI(unittest.TestCase):
     def test_charging_view(self):
         self.show(make_state())
         t = self.text()
-        for want in ("62%", "Charging. Pauses at 90%", "Plugged in 15.00 V / 3.00 A", "21.3 W in", "full in 1h 25m", "32.3 C", "Good", "42"):
+        for want in ("62%", "Charging. Pauses at 90%", "Plugged in  15.03 V  0.29 A", "21.3 W in", "full in 1h 25m", "32.3 C", "Good", "42"):
             self.assertIn(want, t)
         self.assertEqual(self.text("pause-val"), "90%"); self.assertEqual(self.text("resume-val"), "85%")
         self.assertEqual(self.text("toggle"), "Charging  -  tap to pause")
         self.assertEqual(self.text("enabled"), "Limiter ON  -  tap to turn off")
 
-    def test_volts_and_amps_show_two_decimals(self):
-        self.show(make_state(src={"mv": 14800, "ma": 2750}))
-        self.assertIn("Plugged in 14.80 V / 2.75 A", self.text())
-        self.show(make_state(src={"mv": 9000, "ma": 2000}))
-        self.assertIn("Plugged in 9.00 V / 2.00 A", self.text())
+    def test_volts_and_amps_are_the_measured_input_with_two_decimals(self):
+        self.show(make_state(src={"mv": 14800, "ma": 2750, "neg_mv": 15000, "neg_ma": 3000}))
+        self.assertIn("Plugged in  14.80 V  2.75 A", self.text())
+        self.show(make_state(src={"mv": 9000, "ma": 2000, "neg_mv": 9000, "neg_ma": 3000}))
+        self.assertIn("Plugged in  9.00 V  2.00 A", self.text())
+        self.assertNotIn("3.00 A  ", self.text().split("Details")[0], "the contract is not shown as if it were live")
+
+    def test_the_agreed_contract_and_input_power_are_under_details(self):
+        self.show(make_state())
+        d = self.text("detail")
+        self.assertIn("Adapter agreed 15.00 V up to 3.00 A", d)
+        self.assertIn("drawing 4.4 W", d)
+
+    def test_without_a_measurement_only_plugged_in_is_shown(self):
+        self.show(make_state(src={"mv": None, "ma": None, "neg_mv": 15000, "neg_ma": 3000}))
+        self.assertIn("Plugged in", self.text()); self.assertNotIn(" V  ", self.text().split("Details")[0])
+        self.assertIn("Adapter agreed 15.00 V up to 3.00 A", self.text("detail")); self.assertNotIn("drawing", self.text("detail"))
+        self.show(make_state(src=None))
+        self.assertIn("Adapter: not negotiated", self.text("detail"))
 
     def test_the_layout_puts_the_controls_first_and_the_details_last(self):
         self.show(make_state())
@@ -119,7 +133,7 @@ class UI(unittest.TestCase):
 
     def test_paused_by_the_device_is_left_alone(self):
         self.show(make_state(mode="device_paused", cap=60, chg={"status": "Not charging", "type": "Standard", "pause": 1, "enable": 1}))
-        self.assertIn("Paused by the device. The limiter is not touching it.", self.text())
+        self.assertIn("Paused by the device. Left alone.", self.text())
         self.assertEqual(self.text("toggle"), "Paused by the device")
         self.clear(); self.click("toggle")
         self.assertEqual(self.calls(), [])
@@ -149,7 +163,7 @@ class UI(unittest.TestCase):
 
     def test_off_view_still_offers_the_manual_pause(self):
         self.show(make_state(mode="off", cfg={"enabled": False, "pause": 90, "resume": 85, "hold": None}))
-        self.assertIn("Limiter off. The headset charges as it normally does.", self.text())
+        self.assertIn("Limiter off. Normal charging.", self.text())
         self.assertEqual(self.text("enabled"), "Limiter OFF  -  tap to turn on")
         self.assertEqual(self.text("toggle"), "Charging  -  tap to pause")
         self.clear(); self.click("toggle")
@@ -159,6 +173,21 @@ class UI(unittest.TestCase):
         self.show(make_state(ok=False, problem="Limiter not running (no status file)", pending=True))
         self.assertIn("Limiter not running (no status file)", self.text())
         self.assertNotIn("applying", self.text())
+
+    def test_an_out_of_date_limiter_notice_is_shown_while_the_page_still_works(self):
+        self.show(make_state(problem="Limiter 0.1.0 is out of date (this page needs 0.2.0). Run sudo ./install.sh"))
+        self.assertIn("out of date", self.text())
+        self.assertEqual(self.js.eval("__find(root,'toggle').onclick === null"), "false")
+        self.show(make_state())
+        self.assertNotIn("out of date", self.text())
+
+    def test_every_status_sentence_fits_on_one_line(self):
+        for mode in ("charging", "paused", "device_paused", "hold_pause", "off", "unplugged", "error"):
+            for pause in (90, 100):
+                self.setUp_fresh(); self.show(make_state(mode=mode, cfg={"enabled": True, "pause": pause, "resume": 85, "hold": None},
+                                                         applied={"enabled": True, "pause": pause, "resume": 85}))
+                line = self.text("sentence")
+                self.assertLessEqual(len(line), 36, "%s: %r" % (mode, line))
 
     def test_applying_marker(self):
         self.show(make_state(pending=True))

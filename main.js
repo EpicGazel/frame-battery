@@ -50,6 +50,7 @@ Framey.register({
     var banner = el("font-size:18px;color:" + RED + ";margin-bottom:8px");
     var big = el("font-size:60px;font-weight:700;line-height:1.1", "--%");
     var sentence = el("font-size:21px;margin:2px 0 4px");
+    sentence.dataset.k = "sentence";
     var hint = el("font-size:17px;color:" + GREY + ";margin-bottom:10px");
 
     var toggle = button("--", "height:76px;font-size:23px;margin-bottom:10px", function () { onToggle(); });
@@ -106,7 +107,7 @@ Framey.register({
       if (!st) return;
       var s = st;
       var w = levels();
-      banner.textContent = s.ok ? "" : (s.problem || "Limiter status unavailable");
+      banner.textContent = s.problem || (s.ok ? "" : "Limiter status unavailable");
       big.textContent = (s.cap === null ? "--" : s.cap) + "%";
       var held = s.mode === "paused" || s.mode === "hold_pause" || s.mode === "device_paused";
       big.style.color = held ? ORANGE : s.mode === "charging" ? GREEN : "#fff";
@@ -114,14 +115,14 @@ Framey.register({
       var text;
       if (s.mode === "unplugged") text = "Not plugged in. Limiter idle.";
       else if (s.mode === "hold_pause") text = "Held: charging paused";
-      else if (s.mode === "device_paused") text = "Paused by the device. The limiter is not touching it.";
-      else if (s.mode === "off") text = "Limiter off. The headset charges as it normally does.";
+      else if (s.mode === "device_paused") text = "Paused by the device. Left alone.";
+      else if (s.mode === "off") text = "Limiter off. Normal charging.";
       else if (s.mode === "paused") text = "Paused. Resumes at " + a.resume + "%";
       else if (s.mode === "error") text = "Cannot read the battery";
       else text = "Charging. Pauses at " + a.pause + "%";
       sentence.textContent = text;
       var parts = [];
-      parts.push(s.online ? "Plugged in" + (s.src ? " " + (s.src.mv / 1000).toFixed(2) + " V / " + (s.src.ma / 1000).toFixed(2) + " A" : "") : "On battery");
+      parts.push(s.online ? "Plugged in" + (s.src && s.src.mv !== null && s.src.ma !== null ? "  " + (s.src.mv / 1000).toFixed(2) + " V  " + (s.src.ma / 1000).toFixed(2) + " A" : "") : "On battery");
       if (s.hold && s.hold.release_in_s !== null && s.hold.release_in_s !== undefined) parts.push("hold ends in " + clock(s.hold.release_in_s));
       if ((s.ok && s.pending) || dirty) parts.push("applying...");
       hint.textContent = parts.join("  |  ");
@@ -149,7 +150,9 @@ Framey.register({
 
       more.textContent = showDetails ? "Hide details" : "Details";
       detail.style.display = showDetails ? "block" : "none";
-      raw.textContent = "Battery " + (b.mv === null ? "--" : b.mv) + " mV, " + (b.ma === null ? "--" : b.ma) + " mA, " + (b.status || "--") +
+      var adapter = s.src && s.src.neg_mv !== null && s.src.neg_mv !== undefined ? "Adapter agreed " + (s.src.neg_mv / 1000).toFixed(2) + " V up to " + (s.src.neg_ma / 1000).toFixed(2) + " A" : "Adapter: not negotiated";
+      var inw = s.src && s.src.mv !== null && s.src.ma !== null ? ", drawing " + (s.src.mv * s.src.ma / 1e6).toFixed(1) + " W" : "";
+      raw.textContent = adapter + inw + "\nBattery " + (b.mv === null ? "--" : b.mv) + " mV, " + (b.ma === null ? "--" : b.ma) + " mA, " + (b.status || "--") +
         "\nCharger " + (s.chg.status || "--") + ", type " + (s.chg.type || "--") + ", pause flag " + s.chg.pause + ", enable flag " + s.chg.enable +
         "\nLimiter " + (s.limiter || "not running");
       logbox.textContent = s.log && s.log.length ? s.log.map(shorten).join("\n") : "No activity yet";

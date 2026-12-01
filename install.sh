@@ -6,7 +6,8 @@
 # What it does:
 #   1. installs /var/lib/frame-battery/limiter.py (root-owned; /var survives OS updates)
 #   2. installs /etc/systemd/system/frame-battery.service as a regular file (the OS keeps *.service files and *.wants links)
-#   3. enables and starts the service, then waits up to 20 s for its first status report
+#   3. enables the service and (re)starts it, then waits up to 20 s for it to report THIS version (so an older copy that is
+#      still running is never mistaken for the new one)
 #   4. links the page into Framey as your user: ~/framey/plugins/battery -> this folder (skipped if Framey is not installed)
 #   If anything fails after step 1 starts, everything this script added is removed again.
 #
@@ -108,18 +109,20 @@ fi
 
 say "starting the limiter"
 if [ "$dry" -eq 1 ]; then
-  echo "    would: enable --now frame-battery.service, then wait up to 20 s for $run/status.json"
+  echo "    would: enable and restart frame-battery.service, then wait up to 20 s for it to report this version in $run/status.json"
 else
   mkdir -p "$run"; marker="$(mktemp)"
-  sc enable --now frame-battery.service
+  want_ver="$(sed -n 's/^VERSION = "\(.*\)"/\1/p' "$here/root/limiter.py" | head -1)"
+  sc enable frame-battery.service
+  sc restart frame-battery.service
   ok=0
   for _ in $(seq "${FB_WAIT_TRIES:-40}"); do
-    if [ -s "$run/status.json" ] && [ "$run/status.json" -nt "$marker" ]; then ok=1; break; fi
+    if [ -s "$run/status.json" ] && [ "$run/status.json" -nt "$marker" ] && grep -Eq "\"version\": ?\"$want_ver\"" "$run/status.json"; then ok=1; break; fi
     sleep 0.5
   done
   rm -f "$marker"
   if [ "$ok" -eq 1 ] && { [ -z "$root" ] || [ "$SYSTEMCTL" != systemctl ]; }; then "$SYSTEMCTL" is-active --quiet frame-battery.service || ok=0; fi
-  [ "$ok" -eq 1 ] || { echo "!! the service did not report within 20 s" >&2; exit 1; }
+  [ "$ok" -eq 1 ] || { echo "!! the service did not report version $want_ver within 20 s (an older copy may still be running)" >&2; exit 1; }
   echo "    running:"; sed 's/^/    /' "$run/status.json"; echo
 fi
 finished=1

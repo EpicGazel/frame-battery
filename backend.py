@@ -13,6 +13,7 @@ import re
 import time
 import uuid
 
+LIMITER_VERSION = "0.2.0"
 PAUSE_MIN, PAUSE_MAX = 50, 100
 RESUME_MIN = 40
 GAP = 5
@@ -34,6 +35,7 @@ def paths():
         "log": e("FB_LOG", "/var/log/frame-battery.log"),
         "boot": e("FB_BOOT_ID", "/proc/sys/kernel/random/boot_id"),
         "typec": e("FB_TYPEC", "/run/deckardcharger/typec_contract"),
+        "iio": e("FB_IIO", "/sys/bus/iio/devices"),
     }
 
 
@@ -145,11 +147,28 @@ def limiter_status(p):
     return st, None
 
 
-def typec(p):
+def iio_value(p, name):
+    """A measured value from the PMIC's IIO channels (already in micro-units), or None. The device number is not fixed."""
+    try:
+        for d in sorted(os.listdir(p["iio"])):
+            v = num(os.path.join(p["iio"], d, name))
+            if v is not None:
+                return v
+    except OSError:
+        pass
+    return None
+
+
+def source(p):
+    """The power source: what is flowing in now (measured) and what the adapter agreed to give (negotiated USB-PD contract)."""
     m = re.search(r"Valid=(\d+), Voltage=(\d+)mV, Current=(\d+)mA", read(p["typec"]) or "")
-    if not m or m.group(1) != "1":
+    neg = {"mv": int(m.group(2)), "ma": int(m.group(3))} if m and m.group(1) == "1" else None
+    v = iio_value(p, "in_voltage_pm8550b_usb_sns_v_div_16_input")
+    i = iio_value(p, "in_current_pm8550b_iin_fb_input")
+    if neg is None and v is None and i is None:
         return None
-    return {"mv": int(m.group(2)), "ma": int(m.group(3))}
+    return {"mv": None if v is None else round(v / 1000), "ma": None if i is None else round(i / 1000),
+            "neg_mv": neg and neg["mv"], "neg_ma": neg and neg["ma"]}
 
 
 def log_tail(p):
@@ -186,6 +205,9 @@ def state():
     online = read(os.path.join(chg, "online")) == "1"
     pause = num(os.path.join(chg, "charging_pause"))
     health_ok = bool(st) and problem is None
+    notice = None
+    if health_ok and st.get("version") != LIMITER_VERSION:
+        notice = "Limiter %s is out of date (this page needs %s). Run sudo ./install.sh" % (st.get("version"), LIMITER_VERSION)
     if health_ok and st.get("mode"):
         mode = st["mode"]
     else:
@@ -198,7 +220,7 @@ def state():
     return {
         "ts": time.time(),
         "ok": health_ok,
-        "problem": "; ".join(x for x in (problem, cfg_err) if x) or None,
+        "problem": "; ".join(x for x in (problem, cfg_err, notice) if x) or None,
         "mode": mode,
         "cfg": cfg or dict(DEFAULTS, hold=None),
         "applied": st.get("applied") if st else None,
@@ -206,7 +228,7 @@ def state():
         "hold": hold,
         "cap": num(os.path.join(bat, "capacity")),
         "online": online,
-        "src": typec(p) if online else None,
+        "src": source(p) if online else None,
         "bat": {
             "status": read(os.path.join(bat, "status")),
             "mv": None if v is None else v // 1000,

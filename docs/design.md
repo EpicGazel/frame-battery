@@ -102,3 +102,14 @@ The limiter writes only `charging_pause`. Writing `constant_charge_voltage` or `
 ## Performance
 
 One pass reads three small files: about 0.7 ms of CPU, so about 0.002% of a core at one pass per 30 s. The settings check is one `stat()` every 2 s. For comparison, a timer that starts a new shell script each time cost about 21 ms per run.
+
+## Input volts and amps: measured, not negotiated
+
+The charger daemon publishes the USB-PD **contract** (`/run/deckardcharger/typec_contract`, for example 15000 mV and 3000 mA). That is what the adapter agreed to offer, and it never changes while plugged in. The page shows the **measured** input instead, read from the PMIC's IIO channels (already in micro-units; the device number is not fixed, so the backend searches for the channel names):
+
+| Channel | Meaning | Checked against the daemon's own measurement |
+|---|---|---|
+| `in_voltage_pm8550b_usb_sns_v_div_16_input` | USB input voltage | 15.03 V here, daemon 15.0 V |
+| `in_current_pm8550b_iin_fb_input` | input current | 0.25 to 0.29 A here, daemon 0.28 A |
+
+The contract is shown under Details ("Adapter agreed 15.00 V up to 3.00 A"). The input power under Details is measured volts times measured amps. A neighbouring channel, `iin_smb`, reads about 2.7 A at the same time and did not match the daemon's input current, so it is not used.

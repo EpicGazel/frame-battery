@@ -30,7 +30,7 @@ class Base(unittest.TestCase):
         self.hw = FakeHW(self.tmp.name)
         self.saved = dict(os.environ)
         os.environ.update({"FB_SYSFS": self.hw.sysfs, "FB_RUN": self.hw.run, "FB_CONFIG": self.hw.config,
-                           "FB_LOG": self.hw.log, "FB_BOOT_ID": self.hw.boot, "FB_TYPEC": self.hw.typec})
+                           "FB_LOG": self.hw.log, "FB_BOOT_ID": self.hw.boot, "FB_TYPEC": self.hw.typec, "FB_IIO": self.hw.iio})
 
     def tearDown(self):
         os.environ.clear()
@@ -38,7 +38,7 @@ class Base(unittest.TestCase):
         self.tmp.cleanup()
 
     def status(self, **kw):
-        st = {"mode": "charging", "cap": 50, "online": True, "pause": 0, "version": "0.1.0", "ts": time.time(), "boot": self.hw.boot_id,
+        st = {"mode": "charging", "cap": 50, "online": True, "pause": 0, "version": backend.LIMITER_VERSION, "ts": time.time(), "boot": self.hw.boot_id,
               "applied": {"enabled": True, "pause": 90, "resume": 85}, "hold": None, "cfg_error": None, "unplugged_s": None}
         st.update(kw)
         with open(os.path.join(self.hw.run, "status.json"), "w") as f:
@@ -65,7 +65,7 @@ class State(Base):
         s = backend.state()
         self.assertTrue(s["ok"])
         self.assertEqual((s["mode"], s["cap"], s["online"]), ("paused", 50, True))
-        self.assertEqual(s["src"], {"mv": 15000, "ma": 3000})
+        self.assertEqual(s["src"], {"mv": 15028, "ma": 292, "neg_mv": 15000, "neg_ma": 3000})
         self.assertEqual(s["bat"]["w"], 21.3)
         self.assertEqual((s["bat"]["temp_c"], s["bat"]["cycles"], s["bat"]["health"]), (32.3, 42, "Good"))
         self.assertEqual(s["cfg"], {"enabled": True, "pause": 90, "resume": 85, "hold": None})
@@ -73,6 +73,15 @@ class State(Base):
     def test_device_paused_mode_passes_through(self):
         self.status(mode="device_paused", owns_pause=False)
         self.assertEqual(backend.state()["mode"], "device_paused")
+
+    def test_an_out_of_date_limiter_is_flagged_but_still_shown(self):
+        self.status(version="0.1.0", mode="paused")
+        s = backend.state()
+        self.assertTrue(s["ok"], "its status is still usable")
+        self.assertEqual(s["mode"], "paused")
+        self.assertIn("out of date", s["problem"]); self.assertIn("0.1.0", s["problem"]); self.assertIn("install.sh", s["problem"])
+        self.status()
+        self.assertIsNone(backend.state()["problem"])
 
     def test_stale_status_is_a_problem(self):
         self.status(ts=time.time() - 200)
@@ -92,6 +101,28 @@ class State(Base):
         with open(os.path.join(self.hw.run, "status.json"), "w") as f:
             f.write("{")
         self.assertFalse(backend.state()["ok"])
+
+    def test_the_source_shows_what_is_measured_not_just_what_was_negotiated(self):
+        self.hw.set_input(14612345, 1760000)
+        s = backend.state()["src"]
+        self.assertEqual((s["mv"], s["ma"]), (14612, 1760), "live input follows the measurement")
+        self.assertEqual((s["neg_mv"], s["neg_ma"]), (15000, 3000), "the agreed contract is reported separately")
+        self.hw.set_input(15000000, 90000)
+        self.assertEqual(backend.state()["src"]["ma"], 90)
+
+    def test_source_when_a_part_is_missing(self):
+        self.hw.set_input(None, None)
+        s = backend.state()["src"]
+        self.assertEqual((s["mv"], s["ma"], s["neg_mv"]), (None, None, 15000), "no measurement: the contract still shows")
+        os.remove(self.hw.typec)
+        self.assertIsNone(backend.state()["src"])
+        self.hw.set_input(15000000, 100000)
+        s = backend.state()["src"]
+        self.assertEqual((s["mv"], s["ma"], s["neg_mv"], s["neg_ma"]), (15000, 100, None, None))
+
+    def test_the_device_number_of_the_measurement_does_not_matter(self):
+        os.rename(os.path.join(self.hw.iio, "iio:device0"), os.path.join(self.hw.iio, "iio:device7"))
+        self.assertEqual(backend.state()["src"]["mv"], 15028)
 
     def test_unplugged_has_no_source(self):
         self.hw.set(online=0); self.status(mode="unplugged", online=False)
@@ -207,6 +238,7 @@ class Parity(unittest.TestCase):
     def test_constants_agree(self):
         for n in ("PAUSE_MIN", "PAUSE_MAX", "RESUME_MIN", "GAP", "DEFAULTS", "HOLD_MODES", "MAX_CONFIG_BYTES"):
             self.assertEqual(getattr(backend, n), getattr(limiter, n), n)
+        self.assertEqual(backend.LIMITER_VERSION, limiter.VERSION, "bump both together")
         self.assertEqual(backend.ID_RE.pattern, limiter.ID_RE.pattern)
         self.assertEqual(backend.BOOT_RE.pattern, limiter.BOOT_RE.pattern)
 
