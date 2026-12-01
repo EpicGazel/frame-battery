@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # One-line installer for frame-battery on a Steam Frame. Run it as your normal user (it asks for sudo only for the root part):
 #
-#   curl -fsSL https://raw.githubusercontent.com/OWNER/frame-battery/main/get.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/EpicGazel/frame-battery/main/get.sh | bash
 #
 # Options go after "bash -s --", for example:   curl -fsSL <url> | bash -s -- --ref v0.3.1 --yes
 #
 #   --ref REF          the tag, branch or commit to install (default: main). Pin a release tag for a repeatable install.
-#   --repo OWNER/NAME  the GitHub repository (default: OWNER/frame-battery)
+#   --repo OWNER/NAME  the GitHub repository (default: EpicGazel/frame-battery)
 #   --dest DIR         where the plugin folder goes (default: ~/framey/plugins/battery, or ~/.local/share/frame-battery without Framey)
 #   --yes, -y          do not ask for confirmation
 #   --dry-run          show the plan and change nothing
@@ -18,13 +18,13 @@
 # What it does: downloads the repository archive over https, builds the same zip that make-zip.py builds (so only the files meant
 # for the headset are kept), unpacks it into the plugin folder, and runs `sudo bash <folder>/install.sh`. Re-running it updates.
 # Piping a script into bash runs code you have not read: to read it first, download it, open it, then run it:
-#   curl -fsSLo get.sh https://raw.githubusercontent.com/OWNER/frame-battery/main/get.sh ; less get.sh ; bash get.sh
+#   curl -fsSLo get.sh https://raw.githubusercontent.com/EpicGazel/frame-battery/main/get.sh ; less get.sh ; bash get.sh
 #
 # The work is all inside main(), which is called on the last line: a download cut short does nothing.
 
 main() {
   set -euo pipefail
-  local repo="${FB_REPO:-OWNER/frame-battery}" ref="${FB_REF:-main}" url="" dest="" yes=0 dry=0 uninstall=0
+  local repo="${FB_REPO:-EpicGazel/frame-battery}" ref="${FB_REF:-main}" url="" dest="" yes=0 dry=0 uninstall=0
   local sudo_cmd="${FB_SUDO-sudo}" extra=()
   say() { echo "==> $*"; }
   die() { echo "get.sh: $*" >&2; exit 1; }
