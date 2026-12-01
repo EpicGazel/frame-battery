@@ -81,6 +81,7 @@ USAGE
     return 0
   fi
 
+  local url_given="$url"
   if [ "$latest" -eq 1 ] && [ -n "$url" ]; then ref="latest"; fi
   if [ -z "$url" ]; then
     [[ "$repo" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || die "the repository must look like OWNER/NAME, not: $repo"
@@ -97,17 +98,22 @@ USAGE
     url="https://github.com/$repo/archive/$ref.zip"
   fi
 
+  local what src
+  if [ -n "$url_given" ]; then what="from $url"; src="$url"; else what="$ref"; src="github.com/$repo, $ref"; fi
   say "frame-battery installer"
-  echo "    download:  $url"
-  echo "    plugin to: $dest"
-  echo "    then run:  ${sudo_cmd:+$sudo_cmd }bash $dest/install.sh --user $user ${extra[*]:-}"
-  echo "    (the root part installs a limiter service that pauses charging at levels you choose; read the project's README first if unsure)"
+  echo "    version:   $src"
+  echo "    files go:  $dest"
+  echo "    then runs: ${sudo_cmd:+$sudo_cmd }bash $dest/install.sh --user $user ${extra[*]:-}"
+  echo "               (this installs the charge limiter service; it asks for your sudo password)"
+  echo "    The limiter pauses charging at the level you choose. Read the project's README first if unsure."
   [ "$dry" -eq 0 ] || { echo "    (dry run: nothing downloaded or changed)"; return 0; }
 
   if [ "$yes" -eq 0 ]; then
     local ans=""
-    read -r -p "Continue? [y/N] " ans </dev/tty 2>/dev/null || die "there is no terminal to ask on; run again with --yes"
-    case "$ans" in y|Y|yes|YES) ;; *) echo "cancelled"; return 1 ;; esac
+    : </dev/tty 2>/dev/null || die "there is no terminal to ask on; run again with --yes"
+    printf 'Install frame-battery (%s)? [y/N] ' "$what" >&2
+    read -r ans </dev/tty || ans=""
+    case "$ans" in y|Y|yes|YES) ;; *) echo "cancelled, nothing was changed" >&2; return 1 ;; esac
   fi
 
   command -v curl >/dev/null || die "curl is needed"
@@ -116,7 +122,7 @@ USAGE
   stage="$(dirname "$dest")/.frame-battery-stage-$$"
   trap "rm -rf '$tmp' '$stage'" EXIT          # expanded now: main's variables are gone when the trap runs
 
-  say "downloading"
+  say "downloading frame-battery ($what)"
   local opts=(-fsSL --max-time 120 --max-filesize 5000000)
   case "$url" in https://*) opts+=(--proto '=https' --proto-redir '=https' --tlsv1.2) ;; esac
   curl "${opts[@]}" -o "$tmp/src.zip" "$url" </dev/null || die "download failed: $url"
@@ -148,7 +154,6 @@ for need in ("plugin.json", "make-zip.py", "install.sh", "root/limiter.py"):
 r = subprocess.run([sys.executable, os.path.join(top, "make-zip.py"), "--out", os.path.join(tmp, "dist")], capture_output=True, text=True)
 if r.returncode:
     sys.exit("building the plugin zip failed: " + (r.stderr or r.stdout).strip())
-print("   ", r.stdout.strip().splitlines()[1].strip())
 zips = [f for f in os.listdir(os.path.join(tmp, "dist")) if f.endswith(".zip")]
 extract(os.path.join(tmp, "dist", zips[0]), stage)
 for rel in ("install.sh", "uninstall.sh", "link-plugin.sh", "root/limiter.py"):
@@ -171,7 +176,7 @@ PY
     echo "get.sh: the limiter install failed (exit $rc). The plugin files are at $dest. After fixing the cause, retry with: sudo bash $dest/install.sh" >&2
     return "$rc"
   fi
-  say "done. Open Framey's Settings tab and tap Reload modules. To remove it later: curl -fsSL <the same url> | bash -s -- --uninstall"
+  say "done. Open Framey's Settings tab and tap Reload modules. To remove it later: curl -fsSL https://github.com/$repo/raw/main/get.sh | bash -s -- --uninstall"
 }
 
 main "$@"

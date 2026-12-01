@@ -98,6 +98,50 @@ class OneLine(GetBase):
             self.assertTrue(json.load(f)["we_paused"])
 
 
+class Prompt(GetBase):
+    def ask(self, answer):
+        """Run get.sh on a real pseudo-terminal, as a person would, and return (screen text, exit code)."""
+        import pty
+        import select
+        import time
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.execvpe("bash", ["bash", GET, "--archive-url", "file://" + self.archive, "--dest", self.dest, "--", "--root", self.root, "--user", ME], dict(self.env))
+        out = b""
+        end = time.time() + 20
+        while time.time() < end and b"[y/N]" not in out:
+            if select.select([fd], [], [], 0.2)[0]:
+                try:
+                    out += os.read(fd, 4096)
+                except OSError:
+                    break
+        os.write(fd, answer + b"\n")
+        while time.time() < end:
+            if select.select([fd], [], [], 0.2)[0]:
+                try:
+                    chunk = os.read(fd, 4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                out += chunk
+        return out.decode(errors="replace"), os.waitpid(pid, 0)[1]
+
+    def test_the_question_is_visible_on_a_terminal(self):
+        screen, _ = self.ask(b"n")
+        self.assertIn("Install frame-battery", screen); self.assertIn("[y/N]", screen)
+        self.assertNotIn(".zip", screen.replace(self.archive, ""))
+        self.assertIn("cancelled", screen)
+        self.assertFalse(os.path.exists(self.dest), "answering no changes nothing")
+
+    def test_answering_yes_installs(self):
+        screen, status = self.ask(b"y")
+        self.assertEqual(os.waitstatus_to_exitcode(status), 0, screen)
+        self.assertTrue(os.path.exists(os.path.join(self.dest, "plugin.json")))
+        self.assertNotIn("Framey would accept", screen)
+        self.assertNotIn(".zip", screen.replace(self.archive, ""))
+
+
 class Refusals(GetBase):
     def test_it_asks_first_and_without_a_terminal_it_stops(self):
         r = self.get()
@@ -172,7 +216,7 @@ class PlanAndRepo(GetBase):
     def test_dry_run_shows_the_plan_and_touches_nothing(self):
         r = self.run_plain("--dry-run", "--repo", "alice/frame-battery", "--ref", "v0.3.1", "--dest", self.dest)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("https://github.com/alice/frame-battery/archive/v0.3.1.zip", r.stdout)
+        self.assertIn("alice/frame-battery, v0.3.1", r.stdout); self.assertNotIn(".zip", r.stdout)
         self.assertIn(self.dest, r.stdout); self.assertIn("dry run", r.stdout)
         self.assertFalse(os.path.exists(self.dest)); self.assertEqual(self.calls(), [])
 
@@ -269,4 +313,4 @@ class SetRepo(Sandbox):
         self.run_in(d, "alice/frame-battery")
         r = subprocess.run(["bash", os.path.join(d, "get.sh"), "--dry-run", "--dest", os.path.join(self.tmp.name, "x", "battery")], capture_output=True, text=True, env=dict(self.env, HOME=self.home), stdin=subprocess.DEVNULL, start_new_session=True)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("https://github.com/alice/frame-battery/archive/main.zip", r.stdout)
+        self.assertIn("alice/frame-battery, main", r.stdout)
