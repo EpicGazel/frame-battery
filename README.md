@@ -1,0 +1,63 @@
+# frame-battery
+
+A battery charge limiter for the Valve Steam Frame, with a page for it in the [Framey](https://github.com/chaosfox26/framey) plugin panel (the page you open from Steam's bottom bar in the headset). Unofficial, and not affiliated with Valve or the Framey project.
+
+> AI-assisted code. Read the install scripts before running them as root. Charging limits touch a battery: see "Status" for what has and has not been tested.
+
+## What it does
+
+While the headset is plugged in, it pauses charging at a chosen level and resumes at a lower one (default: pause at 90%, resume at 85%). While paused, the battery holds its level.
+
+On the page:
+- the battery percentage and one plain sentence ("Charging. Pauses at 90%")
+- a **Pause button** (at the top): tap to hold charging paused, tap again to release. It works whenever you are plugged in, including with the limiter off. A hold ends 7 minutes after you unplug, or at a reboot.
+- a **Limiter ON/OFF switch**: the levels only apply while it is on. Off means the automatic levels do nothing (a pause it set is released, and charging is left to the headset); a manual hold still works.
+- **big up and down arrows** for the pause and resume levels. Each tap snaps to the next multiple of 5, and the two levels stay at least 5 apart.
+- the source's volts and amps (two decimals), power in or out, time to full or empty, temperature, health, cycle count
+- a **Details** button that opens the raw battery and charger values and the last few lines of the log
+- a banner if the limiter is not running or rejected the settings
+
+While unplugged the limiter does nothing and releases any pause it set.
+
+**It never forces charging on.** The battery or charger may have a limiter of its own, so this service only undoes pauses that it set itself. If charging is paused by something else, the page says "Paused by the device" and the service leaves it alone. There is no "charge to full" button.
+
+## Install
+
+Needs a Steam Frame with developer mode, and [Framey](https://github.com/chaosfox26/framey) for the page. The limiter works without Framey.
+
+```
+sudo ./install.sh
+```
+
+To update after changing the code, run it again (it is safe to repeat). This installs the limiter service, waits for its first status report, and links the page into Framey for your user. If anything fails it removes what it added. Then open Framey's Settings tab and tap **Reload modules**.
+
+- `sudo ./install.sh --dry-run` shows every step and changes nothing (no root needed).
+- `--no-link` skips the Framey page. `./link-plugin.sh` adds it later.
+- **Replacing another charge limiter?** Stop it first. If it left charging paused, add `--adopt` so this one can release that pause. Without it, an existing pause is assumed to belong to the device and is left alone.
+- `--user NAME` and `--home DIR` choose whose settings and Framey to use (default: the user who ran `sudo`).
+
+## Remove
+
+`sudo ./uninstall.sh` stops the service (releasing a pause it set), removes its files and the Framey link. Your settings in `~/.config/frame-battery/` and the log are kept; `--purge-log` deletes the log.
+
+## Survives OS updates
+
+SteamOS resets `/etc` on an update and keeps only a list of paths. This project needs no keep-list entry: the script lives in `/var/lib/frame-battery/` (which persists), and the unit is a `*.service` file plus a `*.wants` link, both of which the OS keeps by default. See [docs/design.md](docs/design.md).
+
+## Tests
+
+`./run-tests.sh` (no root or hardware needed). They cover the limiter against a fake sysfs (including a real subprocess loop and the stop-time release), the backend, the page running in Duktape against a fake DOM, and the install and uninstall scripts in a throwaway root with a stub `systemctl`. Mutation checks (deliberate bugs, including each ownership rule) confirmed the tests fail when they should.
+
+## Status
+
+| | |
+|---|---|
+| Limiter logic, settings validation, hold release, stop-time release | Tested against a fake sysfs |
+| Reading the real battery and charger | Checked on a headset |
+| Page logic: arrows, typed values, toggle, polling | Tested in a fake DOM |
+| Install, rollback, uninstall scripts | Tested in a throwaway root; the install has been run once on a headset |
+| **Not yet tested on a headset** | That polling stops while the panel is hidden; surviving a real OS update; holding a pause for hours; the installer's Framey-link step when run under real `sudo` (the tests run unprivileged, so they cover only the non-root branch) |
+
+## Licence
+
+None chosen yet. Framey and its Fan Control plugin are GPL-2.0, but no code from them is used here (only Framey's documented plugin interface).

@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+
+# setup-specific scripts, tests and notes for one particular headset
+local/

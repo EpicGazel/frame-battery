@@ -1,0 +1,104 @@
+# Design notes
+
+## Design decisions
+
+| Topic | Decision |
+|---|---|
+| Changing the levels | Big up/down arrows. Each tap **snaps to the next multiple of 5** in its direction, and the two levels are always **at least 5 apart**. No sliders (hard to use with a laser pointer) and **no typed entry**: tapping a number field does not bring up the VR keyboard (tried on a headset), so the numbers are display only. |
+| Default levels | Resume at **85%**, pause at **90%**. |
+| While unplugged | The limiter is idle and releases any pause. |
+| Manual pause | **One toggle button**: tap to hold charging paused, tap again to release. It works in every plugged-in state: while charging, while the limiter has paused, and with the limiter switched off. (It is greyed only when unplugged, or when the device made the pause.) A hold is needed because without one the limiter would undo a manual pause at its next pass. |
+| The limiter switch | A prominent ON/OFF button under the Pause button. **Off turns the automatic levels off**: the service releases a pause it set automatically and stops pausing at the levels, so charging is left to the device. A manual hold is separate and keeps working. |
+| Forcing charging on | **Not offered, anywhere.** The battery or charger may have a limiter of its own, so this service never forces charging on. See "Ownership" below. |
+| Hold release | **7 minutes after unplugging**, or on reboot. |
+| Where the root pieces live | `/var/lib/frame-battery/`, so no keep-list entry is needed. |
+| Logs | A plain text log, `/var/log/frame-battery.log`, with the last few lines shown on the page. |
+
+Dropped on purpose: a "charge hold" (suspend the limiter and charge to full) and a one-off "top off". The first conflicts with the rule above; the second adds complication the first release does not need.
+
+## Ownership: the service only undoes its own pauses
+
+`charging_pause` is a device setting that other things can also change. The charger clears it on its own when the cable is pulled (observed on a Steam Frame: a pause disappeared at the moment the charger logged the USB voltage dropping to 0.5 V; inferred, not documented). The battery or charger may also have limiting of its own.
+
+So the limiter keeps a flag, `we_paused`, in `/run/frame-battery/state.json`:
+
+- it **writes 1** only when it decides to pause (the pause level is reached, or a pause hold), and then sets `we_paused`;
+- it **writes 0** only to undo that pause, and only while `we_paused` is set;
+- if the flag reads "paused" and `we_paused` is not set, it **leaves it alone** and reports `device_paused`, which the page shows as "Paused by the device";
+- if the flag turns out to be 0 while `we_paused` is set, something else cleared it: it logs that and clears `we_paused`;
+- when the service stops, it releases a pause only if it owns it;
+- `/run` is wiped at reboot, so after a reboot nothing is assumed to be ours.
+
+The one exception is `install.sh --adopt`: if you are replacing another charge limiter that left charging paused, it runs `limiter.py --adopt` once, before the service starts. That records the existing pause as ours, so it can be released normally. Without `--adopt`, a pause that is already there is assumed to belong to the device.
+
+The page cannot force charging either: when the pause comes from the limiter or the device, the toggle is greyed out.
+
+## How the pieces fit
+
+```
+ Framey page (main.js, in Steam's UI)
+        |  Framey.call("battery", ...)
+        v
+ backend.py  (user, inside Framey's loader)  ---- reads sysfs, /run/frame-battery/status.json, the log ---->  the page
+        |  writes ~/.config/frame-battery/limit.json  (the only thing the user side can change)
+        v
+ limiter.py  (root, frame-battery.service)   ---- validates the file, writes charging_pause, writes status.json
+```
+
+The limiter works without Framey. If Framey is stopped, the limiter keeps enforcing the last settings.
+
+## Files and where they survive
+
+| File | Owner | Why it survives an OS update |
+|---|---|---|
+| `/var/lib/frame-battery/limiter.py` | root | `/var` persists |
+| `/etc/systemd/system/frame-battery.service` (a regular file) | root | the OS keeps `*.service` |
+| `/etc/systemd/system/multi-user.target.wants/frame-battery.service` | root | the OS keeps `*.wants/**` |
+| `~/.config/frame-battery/limit.json` | user | `/home` persists |
+| `/run/frame-battery/status.json`, `state.json` | root | rebuilt at boot, by design |
+| `/var/log/frame-battery.log` | root | `/var` persists; trimmed above 256 KB |
+
+A `.timer` or `.path` unit file is not on the OS keep list, so this design uses a long-running service with its own loop instead of a timer.
+
+## Decision table (one pass)
+
+"Release" means: write 0, but only if we set the pause (see Ownership). "Pause" means: write 1 if it reads 0.
+
+| Hold | Plugged in? | Limiter | Capacity | Action |
+|---|---|---|---|---|
+| pause (when unplugged: for under 7 min) | any | any | any | pause (kept) |
+| none | no | any | any | release |
+| none | yes | off | any | release |
+| none | yes | on | at or above the pause level | pause |
+| none | yes | on | at or below the resume level | release |
+| none | yes | on | in between | nothing |
+
+A pass runs every 30 s, and immediately when the settings file changes (the loop checks the file's stat every 2 s). At 2.65 A the battery gains about 1% per 105 s, so a 30 s gap overshoots by at most about 0.3%.
+
+Modes reported to the page: `charging`, `paused` (ours), `device_paused`, `hold_pause`, `off`, `unplugged`, `error`.
+
+A hold is honoured only if its `boot` field equals the current boot id (so it ends on reboot) and its `id` has not been released. Releasing is recorded in `/run/frame-battery/state.json`, so a released hold never comes back, and a new tap creates a new id.
+
+When the service stops (SIGTERM handler, and `ExecStopPost` for crashes), it releases a pause it owns, so charging is not left paused by a service that is no longer running.
+
+## Validation (identical in `root/limiter.py` and `backend.py`; `tests/test_backend.py` checks they agree)
+
+- pause level: whole number 50 to 100
+- resume level: whole number 40 up to *pause level minus 5*
+- `enabled`: true or false
+- `hold`: optional; mode `pause` (the only one), `id` of 1 to 40 characters from `A-Za-z0-9_.-`, `boot` a hex-and-dash string
+- the file must be a regular file of at most 4096 bytes, opened without following symlinks
+
+A rejected file is ignored. The last good settings stay in force, the reason goes to the log and to the page's banner.
+
+## Trust boundary
+
+The only user-writable input to the root process is `limit.json`, read as data and range-checked. Whatever it says, the worst outcome is that charging is paused at a level of 50% or higher, or not paused by this service. It can never make the service force charging on. The root script is copied to `/var/lib/frame-battery/` at install and runs from there, never from `~` (which the user and every plugin can write). The install and swap scripts are run by hand with `sudo`; read them first.
+
+## What the charger does with `charging_pause`
+
+The limiter writes only `charging_pause`. Writing `constant_charge_voltage` or `constant_charge_current` is undone by Valve's charger daemon within about 10 ms, so they cannot hold a limit (Valve's daemon manages the charger's current and voltage settings). `charging_pause` was observed not to be reverted during an 18-minute pause.
+
+## Performance
+
+One pass reads three small files: about 0.7 ms of CPU, so about 0.002% of a core at one pass per 30 s. The settings check is one `stat()` every 2 s. For comparison, a timer that starts a new shell script each time cost about 21 ms per run.
