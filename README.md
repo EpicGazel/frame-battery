@@ -25,11 +25,26 @@ While unplugged the limiter does nothing and releases any pause it set.
 
 Needs a Steam Frame with developer mode, and [Framey](https://github.com/chaosfox26/framey) for the page. The limiter works without Framey.
 
+**One line**, in a terminal on the headset, as your normal user (it asks for your sudo password for the root part):
+
+```
+curl -fsSL https://raw.githubusercontent.com/OWNER/frame-battery/main/get.sh | bash
+```
+
+It shows what it is about to do and asks before changing anything. It downloads the repository over https, keeps only the files meant for the headset (the same set `./make-zip.py` builds), puts them in `~/framey/plugins/battery`, and runs `sudo bash install.sh`, which installs and starts the limiter. Then open Framey's Settings tab and tap **Reload modules**.
+
+- **Update:** run the same line again. It replaces the plugin folder and restarts the limiter so the new code runs.
+- **Pin a version:** add `--ref v0.3.1` after `bash -s --`, for example `curl -fsSL <url> | bash -s -- --ref v0.3.1`. `--yes` skips the question, `--dry-run` shows the plan and changes nothing, and anything after a second `--` goes to `install.sh` (for example `--adopt`).
+- **Read it first:** `curl -fsSLo get.sh https://raw.githubusercontent.com/OWNER/frame-battery/main/get.sh`, open it, then `bash get.sh`. Piping a script into bash runs code you have not read.
+- **Remove:** `curl -fsSL https://raw.githubusercontent.com/OWNER/frame-battery/main/get.sh | bash -s -- --uninstall`.
+
+**From a clone**, for development or if you prefer to do it by hand:
+
 ```
 sudo ./install.sh
 ```
 
-This installs the limiter service, restarts it, waits until the new version reports in, and links the page into Framey for your user. If anything fails it removes what it added. Then open Framey's Settings tab and tap **Reload modules**. To update after changing the code, run it again: it is safe to repeat, and it restarts the service so the new code runs.
+This installs the limiter service, restarts it, waits until the new version reports in, and links the page into Framey for your user. If anything fails it removes what it added. To update after changing the code, run it again: it is safe to repeat, and it restarts the service so the new code runs.
 
 - `sudo ./install.sh --dry-run` shows every step and changes nothing (no root needed).
 - `--no-link` skips the Framey page. `./link-plugin.sh` adds it later.
@@ -41,14 +56,14 @@ This installs the limiter service, restarts it, waits until the new version repo
 Framey's Settings tab can install a plugin from an https link to a zip. That needs typing the link, which does not work in the headset at the moment (the VR keyboard does not open), so this is here for when text entry works.
 
 - `./make-zip.py` builds `dist/frame-battery-<version>.zip`. It is reproducible and is checked against Framey's own install rules. Attach it to a GitHub release and paste its https link into Framey.
-- GitHub's automatic archive works as well, because Framey accepts a zip with a single top folder: `https://github.com/<user>/frame-battery/archive/refs/heads/main.zip`. It also contains the tests, which is harmless.
+- GitHub's automatic archive works as well, because Framey accepts a zip with a single top folder: `https://github.com/OWNER/frame-battery/archive/refs/heads/main.zip`. It also contains the tests, which is harmless.
 - **A zip installs only the page.** The limiter still needs root. Framey unpacks files without the executable bit, so run `sudo bash ~/framey/plugins/battery/install.sh`. The page shows that exact command in its banner while the limiter is not running or is out of date.
 - If you linked the page with `link-plugin.sh` before, Framey refuses to overwrite a link: run `./link-plugin.sh --unlink` first.
 - **No typing needed:** put this folder at `~/framey/store/battery/` and use Install in Framey's Store tab. Framey documents this; it has not been tried here.
 
 ## Remove
 
-`sudo ./uninstall.sh` stops the service (releasing a pause it set), removes its files and the Framey link. Your settings in `~/.config/frame-battery/` and the log are kept; `--purge-log` deletes the log.
+`sudo ./uninstall.sh` (or the one-line form above) stops the service (releasing a pause it set), removes its files and the Framey link. Your settings in `~/.config/frame-battery/` and the log are kept; `--purge-log` deletes the log.
 
 ## Survives OS updates
 
@@ -73,4 +88,4 @@ Tested on **one Steam Frame running SteamOS 0.4.5**. The limiter relies on this 
 
 ## Licence
 
-None chosen yet. Framey and its Fan Control plugin are GPL-2.0, but no code from them is used here (only Framey's documented plugin interface).
+GNU General Public License, version 2 only (GPL-2.0-only). The full text is in [LICENSE](LICENSE), and every source file carries an SPDX line. This matches [Framey](https://github.com/chaosfox26/framey) and its Fan Control plugin, which use the same licence. No code from them is used here, only Framey's documented plugin interface.

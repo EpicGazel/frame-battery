@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Run ES5 JavaScript with the Duktape library already on SteamOS (via ctypes). Used to test main.js without a browser."""
 import ctypes
 import ctypes.util

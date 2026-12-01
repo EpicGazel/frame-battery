@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Shared helpers: a throwaway root with a fake sysfs and a stub systemctl, for testing the install scripts."""
 import getpass
 import os

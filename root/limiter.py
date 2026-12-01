@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
 """frame-battery limiter: the root half of the Framey "Battery Limit" plugin.
 
 Runs as a long-lived systemd service. Every PASS_S seconds (and at once when the settings file changes) it reads the

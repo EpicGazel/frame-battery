@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
 """Build a zip that Framey can install (Framey's Settings tab: paste an https link to a .zip and tap Install).
 
     ./make-zip.py            writes dist/frame-battery-<version>.zip and checks it the way Framey does
@@ -23,6 +24,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 
 # (path in the zip, executable?)
 FILES = [
+    ("LICENSE", False),
     ("README.md", False),
     ("backend.py", False),
     ("docs/design.md", False),

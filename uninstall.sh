@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-only
 # Remove frame-battery: the limiter service, its files, and the Framey page link.
 #
 # Run with sudo:  sudo ./uninstall.sh [--purge-log] [--user NAME] [--home DIR] [--dry-run]

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 /* Battery Limit: the Framey page. Plain ES5 on purpose (var and function only), so it also runs in small test engines. */
 Framey.register({
   name: "Battery Limit",

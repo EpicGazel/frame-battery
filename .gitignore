@@ -6,3 +6,6 @@ dist/
 
 # setup-specific scripts, tests and notes for one particular headset
 local/
+
+# notes for moving the project to another machine
+HANDOFF.md

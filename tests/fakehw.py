@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """A fake /sys/class/power_supply tree for the tests."""
 import os
 

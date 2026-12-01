@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Backend of the Framey "Battery Limit" plugin. Runs as the user inside Framey's loader.
 
 It never needs root: it reads the battery and charger from sysfs, reads the limiter's status file, and writes the user's

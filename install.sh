@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-only
 # Install frame-battery on a Steam Frame: the limiter service (root) and the Framey page (your user).
 #
 # Run with sudo from this folder:  sudo ./install.sh [--adopt] [--no-link] [--user NAME] [--home DIR] [--dry-run]

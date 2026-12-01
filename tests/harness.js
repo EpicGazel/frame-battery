@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 /* A minimal fake DOM, Framey object and virtual clock, so main.js can run without a browser. ES5 only. */
 var __defer = false, __pending = [], __calls = [], __timers = [], __toasts = [], __handlers = {}, __now = 0, __tid = 0;
 function FakeNode(tag) {

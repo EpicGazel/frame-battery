@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-only
 # Add this folder to Framey as the "Battery" page (run as your normal user, not root).
 #   ./link-plugin.sh            link ~/framey/plugins/battery -> this folder
 #   ./link-plugin.sh --unlink   remove the link (the folder itself is untouched)
