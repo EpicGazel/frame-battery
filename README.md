@@ -29,7 +29,7 @@ Needs a Steam Frame with developer mode, and [Framey](https://github.com/chaosfo
 sudo ./install.sh
 ```
 
-To update after changing the code, run it again (it is safe to repeat; it restarts the service so the new code runs, and only succeeds once the new version reports in). This installs the limiter service, waits for its first status report, and links the page into Framey for your user. If anything fails it removes what it added. Then open Framey's Settings tab and tap **Reload modules**.
+This installs the limiter service, restarts it, waits until the new version reports in, and links the page into Framey for your user. If anything fails it removes what it added. Then open Framey's Settings tab and tap **Reload modules**. To update after changing the code, run it again: it is safe to repeat, and it restarts the service so the new code runs.
 
 - `sudo ./install.sh --dry-run` shows every step and changes nothing (no root needed).
 - `--no-link` skips the Framey page. `./link-plugin.sh` adds it later.
@@ -50,12 +50,14 @@ SteamOS resets `/etc` on an update and keeps only a list of paths. This project 
 
 ## Status
 
+Tested on **one Steam Frame running SteamOS 0.4.5**. The limiter relies on this headset's power-supply names (`pm8550b-charger`, `max1720x_bat_7-36`) and on files the charger daemon publishes, so other hardware or OS versions may differ. The installer refuses to run if the charger is not found.
+
 | | |
 |---|---|
 | Limiter logic, settings validation, hold release, stop-time release | Tested against a fake sysfs |
 | Reading the real battery and charger | Checked on a headset |
-| Page logic: arrows, typed values, toggle, polling | Tested in a fake DOM |
-| Install, rollback, uninstall scripts | Tested in a throwaway root; the install has been run once on a headset |
+| Page logic: arrows, toggle, polling, the two percentages | Tested in a fake DOM; the arrows, toggle and limiter switch have been used in the headset |
+| Install, rollback, uninstall scripts | Tested in a throwaway root; the install has been run on a headset |
 | **Not yet tested on a headset** | That polling stops while the panel is hidden; surviving a real OS update; holding a pause for hours; the installer's Framey-link step when run under real `sudo` (the tests run unprivileged, so they cover only the non-root branch) |
 
 ## Licence
