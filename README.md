@@ -36,6 +36,16 @@ This installs the limiter service, restarts it, waits until the new version repo
 - **Replacing another charge limiter?** Stop it first. If it left charging paused, add `--adopt` so this one can release that pause. Without it, an existing pause is assumed to belong to the device and is left alone.
 - `--user NAME` and `--home DIR` choose whose settings and Framey to use (default: the user who ran `sudo`).
 
+## Installing the page through Framey (optional)
+
+Framey's Settings tab can install a plugin from an https link to a zip. That needs typing the link, which does not work in the headset at the moment (the VR keyboard does not open), so this is here for when text entry works.
+
+- `./make-zip.py` builds `dist/frame-battery-<version>.zip`. It is reproducible and is checked against Framey's own install rules. Attach it to a GitHub release and paste its https link into Framey.
+- GitHub's automatic archive works as well, because Framey accepts a zip with a single top folder: `https://github.com/<user>/frame-battery/archive/refs/heads/main.zip`. It also contains the tests, which is harmless.
+- **A zip installs only the page.** The limiter still needs root. Framey unpacks files without the executable bit, so run `sudo bash ~/framey/plugins/battery/install.sh`. The page shows that exact command in its banner while the limiter is not running or is out of date.
+- If you linked the page with `link-plugin.sh` before, Framey refuses to overwrite a link: run `./link-plugin.sh --unlink` first.
+- **No typing needed:** put this folder at `~/framey/store/battery/` and use Install in Framey's Store tab. Framey documents this; it has not been tried here.
+
 ## Remove
 
 `sudo ./uninstall.sh` stops the service (releasing a pause it set), removes its files and the Framey link. Your settings in `~/.config/frame-battery/` and the log are kept; `--purge-log` deletes the log.
@@ -58,6 +68,7 @@ Tested on **one Steam Frame running SteamOS 0.4.5**. The limiter relies on this 
 | Reading the real battery and charger | Checked on a headset |
 | Page logic: arrows, toggle, polling, the two percentages | Tested in a fake DOM; the arrows, toggle and limiter switch have been used in the headset |
 | Install, rollback, uninstall scripts | Tested in a throwaway root; the install has been run on a headset |
+| The zip | Checked against Framey's real `install_zip` code on a headset (it installs, loads the backend and injects the page). **Not yet tried through a real link:** the repo is not published, and typing a link in the headset is not possible. |
 | **Not yet tested on a headset** | That polling stops while the panel is hidden; surviving a real OS update; holding a pause for hours; the installer's Framey-link step when run under real `sudo` (the tests run unprivileged, so they cover only the non-root branch) |
 
 ## Licence

@@ -83,6 +83,20 @@ class State(Base):
         self.status()
         self.assertIsNone(backend.state()["problem"])
 
+    def test_the_banner_says_exactly_what_to_run(self):
+        self.assertIn("sudo bash ", backend.state()["problem"])          # limiter not running
+        self.assertIn("/install.sh", backend.state()["problem"])
+        self.status(version="0.1.0")
+        self.assertIn("sudo bash ", backend.state()["problem"])          # out of date
+        self.assertIn("out of date", backend.state()["problem"])
+
+    def test_the_command_names_the_real_plugin_folder_and_shortens_the_home(self):
+        here = os.path.dirname(os.path.realpath(backend.__file__))
+        os.environ["HOME"] = os.path.dirname(here)
+        self.assertEqual(backend.install_command(), "sudo bash ~/%s/install.sh" % os.path.basename(here))
+        os.environ["HOME"] = "/somewhere/else"
+        self.assertEqual(backend.install_command(), "sudo bash %s/install.sh" % here)
+
     def test_stale_status_is_a_problem(self):
         self.status(ts=time.time() - 200)
         s = backend.state()

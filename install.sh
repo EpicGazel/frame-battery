@@ -136,9 +136,9 @@ elif [ "$dry" -eq 1 ]; then
   echo "    would: link $home/framey/plugins/battery -> $here (as $user)"
 else
   if [ "$(id -u)" -eq 0 ] && [ "$user" != root ]; then
-    runuser -u "$user" -- env HOME="$home" "$here/link-plugin.sh" || echo "    warning: linking failed; run ./link-plugin.sh as $user"
+    runuser -u "$user" -- env HOME="$home" bash "$here/link-plugin.sh" || echo "    warning: linking failed; run ./link-plugin.sh as $user"
   else
-    env HOME="$home" "$here/link-plugin.sh" || echo "    warning: linking failed; run ./link-plugin.sh as $user"
+    env HOME="$home" bash "$here/link-plugin.sh" || echo "    warning: linking failed; run ./link-plugin.sh as $user"
   fi
 fi
 

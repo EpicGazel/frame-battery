@@ -213,7 +213,7 @@ class Link(Sandbox):
         r = self.link(); self.assertEqual(r.returncode, 0, r.stderr)
         l = os.path.join(self.home, "framey/plugins/battery")
         self.assertEqual(os.path.realpath(l), ROOT)
-        self.assertIn("already linked", self.link().stdout)
+        self.assertIn("already in place", self.link().stdout)
         self.assertEqual(self.link("--unlink").returncode, 0); self.assertFalse(os.path.lexists(l))
         self.assertTrue(os.path.exists(os.path.join(ROOT, "plugin.json")), "unlink leaves the project alone")
 

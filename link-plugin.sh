@@ -14,7 +14,7 @@ if [ "${1:-}" = "--unlink" ]; then
 fi
 [ -d "$HOME/framey" ] || { echo "Framey is not installed (no ~/framey)" >&2; exit 1; }
 mkdir -p "$plugins"
-if [ -L "$link" ] && [ "$(readlink -f "$link")" = "$here" ]; then echo "already linked: $link -> $here"; exit 0; fi
+if [ -e "$link" ] && [ "$(readlink -f "$link")" = "$here" ]; then echo "already in place: $link"; exit 0; fi
 [ ! -e "$link" ] && [ ! -L "$link" ] || { echo "$link already exists and points elsewhere; not touching it" >&2; exit 1; }
 ln -s "$here" "$link"
 echo "linked $link -> $here"

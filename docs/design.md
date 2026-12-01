@@ -134,3 +134,17 @@ Consequences:
 So the page shows Steam's number in brackets next to the big number, and each level's Steam equivalent under it, for example `Pause at 85%  (Steam 94%)`. The Details panel starts with a short note explaining the difference.
 
 **Staying honest if the formula changes.** The page's copy of the formula is checked against the daemon's live number (`ok` in the backend's `steam` field, with a tolerance of 2 because the two files update a moment apart). If they disagree, for instance after an OS update changes the daemon, the level equivalents are hidden and only the daemon's real number is shown. If the daemon's number cannot be read, nothing about Steam is shown. The limiter itself never uses Steam's number.
+
+## Packaging and Framey's zip installer
+
+Framey can install a plugin from an https zip. Facts about its installer (read from `framey.py`) that shape this project:
+
+- It writes unpacked files with a plain `open()`, so **nothing is executable** afterwards. The install scripts therefore never rely on the executable bit: they call each other through `bash`, and the documented command is `sudo bash <plugin folder>/install.sh`.
+- It accepts `plugin.json` at the top of the zip or inside **one** top folder, so GitHub's automatic archive also installs. Limits: the zip at most 5 MB, at most 500 entries, 5 MB per file, 20 MB unpacked, paths at most 8 levels, no `..`, no absolute paths, no backslashes. The plugin id comes from `plugin.json` (`battery`).
+- It refuses to replace a plugin that is a **symlink** ("remove the link first"), so someone who linked the page must `./link-plugin.sh --unlink` before a zip install.
+- It installs only the page and backend. The root limiter is installed by `install.sh`. When the install script runs from inside Framey's plugin folder, the page folder is already in place, so linking is reported as "already in place".
+- `make-zip.py` builds the zip from an explicit list of files (no tests, nothing local), with fixed timestamps and a fixed order so the same files give the same bytes, and checks the result with a copy of Framey's rules. A separate test (kept out of the repository because it needs a local Framey) runs Framey's real `install_zip` against the zip.
+
+The backend's banner names the real plugin folder, with `~` for the home folder, so it is right for a zip install, a link or a clone.
+
+**Trust boundary.** The install scripts run as root from the plugin folder, which the user (and any other plugin running as the user) can write. Anything able to edit `install.sh` before you run it with `sudo` would run as root. The running limiter is not affected: it runs from a root-owned copy in `/var/lib/frame-battery/`. This is the same boundary Fan Control documents for its own install scripts; read the scripts before running them.

@@ -1,5 +1,8 @@
 __pycache__/
 *.pyc
 
+# build output
+dist/
+
 # setup-specific scripts, tests and notes for one particular headset
 local/

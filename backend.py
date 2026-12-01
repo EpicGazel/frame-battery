@@ -26,6 +26,16 @@ ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,40}$")
 BOOT_RE = re.compile(r"^[0-9a-fA-F-]{1,64}$")
 
 
+def install_command():
+    """The command that installs or updates the limiter, with this plugin's real folder (a zip install, a link, or a clone).
+    A zip install does not keep the executable bit, so it is run through bash."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    home = str(pathlib.Path.home())
+    if here == home or here.startswith(home + os.sep):
+        here = "~" + here[len(home):]
+    return "sudo bash %s/install.sh" % here
+
+
 def paths():
     e = os.environ.get
     return {
@@ -133,7 +143,7 @@ def limiter_status(p):
     """(status dict or None, problem or None). Problem is set when the limiter looks down."""
     raw = read(os.path.join(p["run"], "status.json"))
     if raw is None:
-        return None, "Limiter not running (no status file)"
+        return None, "Limiter not running (no status file). Run: " + install_command()
     try:
         st = json.loads(raw)
     except ValueError:
@@ -228,7 +238,7 @@ def state():
     health_ok = bool(st) and problem is None
     notice = None
     if health_ok and st.get("version") != LIMITER_VERSION:
-        notice = "Limiter %s is out of date (this page needs %s). Run sudo ./install.sh" % (st.get("version"), LIMITER_VERSION)
+        notice = "Limiter %s is out of date (this page needs %s). Run: %s" % (st.get("version"), LIMITER_VERSION, install_command())
     if health_ok and st.get("mode"):
         mode = st["mode"]
     else:
