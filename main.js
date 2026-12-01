@@ -34,6 +34,8 @@ Framey.register({
       var bd = bounds(k, w);
       return t < bd[0] || t > bd[1] ? null : t;
     }
+    // What Steam shows for a gauge reading (same integer maths as backend.py steam_of): gauge * 100 / 90 rounded down, 91 and up is 100.
+    function steamOf(g) { var t = g * 100; return t > 9089 ? 100 : Math.floor(t / 90); }
     function shorten(line) { return line.replace(/^\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}:\d{2})\S* /, "$1 "); }
 
     // [label, background, text colour, tappable]
@@ -49,6 +51,10 @@ Framey.register({
 
     var banner = el("font-size:18px;color:" + RED + ";margin-bottom:8px");
     var big = el("font-size:60px;font-weight:700;line-height:1.1", "--%");
+    var steam = el("font-size:22px;color:" + GREY, "");
+    steam.dataset.k = "steam";
+    var headline = el("display:flex;align-items:baseline;gap:14px");
+    headline.append(big, steam);
     var sentence = el("font-size:21px;margin:2px 0 4px");
     sentence.dataset.k = "sentence";
     var hint = el("font-size:17px;color:" + GREY + ";margin-bottom:10px");
@@ -63,12 +69,16 @@ Framey.register({
       var row = el("display:flex;align-items:center;gap:8px;margin-bottom:10px");
       var down = button("\u25BC", "width:84px;height:64px;font-size:26px", function () { nudge(k, -1); });
       var up = button("\u25B2", "width:84px;height:64px;font-size:26px", function () { nudge(k, 1); });
-      var val = el("width:100px;text-align:center;font-size:28px;font-weight:700", "--");
+      var val = el("text-align:center;font-size:28px;font-weight:700", "--");
+      var sub = el("text-align:center;font-size:14px;color:" + GREY + ";min-height:18px", "");
+      var col = el("width:116px");
+      col.append(val, sub);
       down.dataset.k = k + "-down";
       up.dataset.k = k + "-up";
       val.dataset.k = k + "-val";
-      row.append(el("flex:1;font-size:20px", label), down, val, up);
-      spin[k] = { down: down, up: up, val: val };
+      sub.dataset.k = k + "-steam";
+      row.append(el("flex:1;font-size:20px", label), down, col, up);
+      spin[k] = { down: down, up: up, val: val, sub: sub };
       return row;
     }
     var pauseRow = spinner("pause", "Pause charging at");
@@ -98,9 +108,11 @@ Framey.register({
     logbox.dataset.k = "log";
     var detail = el("font-size:16px;color:" + GREY + ";display:none;margin-bottom:8px");
     detail.dataset.k = "detail";
-    detail.append(raw, el("font-size:16px;color:#fff;margin:10px 0 2px", "Recent activity"), logbox);
+    var note = el("margin-bottom:10px", "Percentages here are the battery's own reading. Steam rescales it (x10/9, capped at 100), so 90% and up all show as 100% in Steam.");
+    note.dataset.k = "note";
+    detail.append(note, raw, el("font-size:16px;color:#fff;margin:10px 0 2px", "Recent activity"), logbox);
 
-    box.append(banner, big, sentence, hint, toggle, master, pauseRow, resumeRow, info, more, detail);
+    box.append(banner, headline, sentence, hint, toggle, master, pauseRow, resumeRow, info, more, detail);
 
     function levels() { return want || (st && { pause: st.cfg.pause, resume: st.cfg.resume }) || { pause: 90, resume: 85 }; }
 
@@ -110,6 +122,7 @@ Framey.register({
       var w = levels();
       banner.textContent = s.problem || (s.ok ? "" : "Limiter status unavailable");
       big.textContent = (s.cap === null ? "--" : s.cap) + "%";
+      steam.textContent = s.steam ? "(Steam " + s.steam.pct + "%)" : "";
       var held = s.mode === "paused" || s.mode === "hold_pause" || s.mode === "device_paused";
       big.style.color = held ? ORANGE : s.mode === "charging" ? GREEN : "#fff";
       var a = s.applied || s.cfg;
@@ -138,6 +151,7 @@ Framey.register({
       master.style.color = s.cfg.enabled ? "#fff" : GREY;
       ["pause", "resume"].forEach(function (k) {
         spin[k].val.textContent = w[k] + "%";
+        spin[k].sub.textContent = s.steam && s.steam.ok ? "(Steam " + steamOf(w[k]) + "%)" : "";
         spin[k].down.style.opacity = target(k, -1, w) === null ? "0.35" : "1";
         spin[k].up.style.opacity = target(k, 1, w) === null ? "0.35" : "1";
       });

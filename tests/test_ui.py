@@ -12,7 +12,7 @@ import duk  # noqa: E402
 BASE = {
     "ts": 1.0, "ok": True, "problem": None, "mode": "charging", "cfg": {"enabled": True, "pause": 90, "resume": 85, "hold": None},
     "applied": {"enabled": True, "pause": 90, "resume": 85}, "pending": False, "hold": None, "cap": 62, "online": True,
-    "src": {"mv": 15028, "ma": 292, "neg_mv": 15000, "neg_ma": 3000},
+    "src": {"mv": 15028, "ma": 292, "neg_mv": 15000, "neg_ma": 3000}, "steam": {"pct": 68, "ok": True},
     "bat": {"status": "Charging", "mv": 8022, "ma": 2652, "w": 21.3, "temp_c": 32.3, "health": "Good", "cycles": 42, "to_full_s": 5158, "to_empty_s": 0},
     "chg": {"status": "Charging", "type": "Standard", "pause": 0, "enable": 1},
     "log": ["2026-12-01T10:15:03-0500 capacity 90% >= 90%: paused charging (pause=1)"], "limiter": "0.1.0",
@@ -81,6 +81,52 @@ class UI(unittest.TestCase):
         self.assertEqual(self.text("pause-val"), "90%"); self.assertEqual(self.text("resume-val"), "85%")
         self.assertEqual(self.text("toggle"), "Charging  -  tap to pause")
         self.assertEqual(self.text("enabled"), "Limiter ON  -  tap to turn off")
+
+    def test_steams_value_sits_next_to_the_big_number_in_brackets(self):
+        self.show(make_state(cap=87, steam={"pct": 96, "ok": True}))
+        self.assertEqual(self.text("steam"), "(Steam 96%)")
+        self.assertIn("87%", self.text())
+        self.show(make_state(cap=89, steam={"pct": 98, "ok": True})); self.assertEqual(self.text("steam"), "(Steam 98%)")
+        self.show(make_state(cap=95, steam={"pct": 100, "ok": True})); self.assertEqual(self.text("steam"), "(Steam 100%)")
+
+    def test_each_level_shows_what_steam_would_show_at_that_level(self):
+        self.show(make_state())                                   # levels 90 / 85
+        self.assertEqual((self.text("pause-steam"), self.text("resume-steam")), ("(Steam 100%)", "(Steam 94%)"))
+        self.click("resume-down"); self.click("pause-down")        # lower resume first (80), then pause can follow (85)
+        self.assertEqual((self.text("pause-val"), self.text("resume-val")), ("85%", "80%"))
+        self.assertEqual((self.text("pause-steam"), self.text("resume-steam")), ("(Steam 94%)", "(Steam 88%)"))
+        self.click("pause-up"); self.click("pause-up")
+        self.assertEqual((self.text("pause-val"), self.text("pause-steam")), ("95%", "(Steam 100%)"))
+
+    def test_equivalents_are_hidden_when_the_formula_no_longer_matches_but_the_real_number_stays(self):
+        self.show(make_state(steam={"pct": 90, "ok": False}))
+        self.assertEqual(self.text("steam"), "(Steam 90%)")
+        self.assertEqual((self.text("pause-steam"), self.text("resume-steam")), ("", ""))
+
+    def test_nothing_about_steam_is_shown_when_its_number_is_unavailable(self):
+        self.show(make_state(steam=None))
+        self.assertEqual((self.text("steam"), self.text("pause-steam"), self.text("resume-steam")), ("", "", ""))
+
+    def test_the_details_note_explains_the_difference(self):
+        self.show(make_state())
+        n = self.text("note")
+        self.assertIn("battery's own reading", n); self.assertIn("Steam rescales it", n); self.assertIn("90% and up all show as 100%", n)
+        self.assertEqual(self.js.json("__find(root,'detail').children.indexOf(__find(root,'note')) === 0"), True, "the note comes first in Details")
+        self.assertEqual(self.js.eval("__find(root,'detail').style.display"), "none", "and stays hidden until Details is opened")
+
+    def test_the_pages_copy_of_the_formula_matches_the_backends_for_every_value(self):
+        import importlib.util, re
+        with open(os.path.join(ROOT, "main.js")) as f:
+            src = f.read()
+        fn = re.search(r"function steamOf\(g\) \{[^}]*\}", src).group(0)
+        spec = importlib.util.spec_from_file_location("fb_b2", os.path.join(ROOT, "backend.py")); b = importlib.util.module_from_spec(spec); spec.loader.exec_module(b)
+        js = duk.Duk()
+        try:
+            js.eval(fn)
+            for g in range(0, 101):
+                self.assertEqual(int(js.eval("steamOf(%d)" % g)), b.steam_of(g), g)
+        finally:
+            js.close()
 
     def test_volts_and_amps_are_the_measured_input_with_two_decimals(self):
         self.show(make_state(src={"mv": 14800, "ma": 2750, "neg_mv": 15000, "neg_ma": 3000}))

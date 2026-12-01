@@ -36,6 +36,7 @@ def paths():
         "boot": e("FB_BOOT_ID", "/proc/sys/kernel/random/boot_id"),
         "typec": e("FB_TYPEC", "/run/deckardcharger/typec_contract"),
         "iio": e("FB_IIO", "/sys/bus/iio/devices"),
+        "steam": e("FB_STEAM", "/run/deckardcharger/battery_percent"),
     }
 
 
@@ -147,6 +148,26 @@ def limiter_status(p):
     return st, None
 
 
+def steam_of(gauge):
+    """The percentage Steam shows for a gauge reading: the charger daemon's integer maths for the internal battery
+    (read from its code on OS 0.4.5): gauge * 100 / 90, rounded down, and anything from 91 up is 100."""
+    t = gauge * 100
+    return 100 if t > 9089 else t // 90
+
+
+def steam_percent(p, cap):
+    """The charger daemon's own battery percentage (what Steam shows), and whether our copy of its formula agrees with it.
+    The equivalents the page shows for the levels are only trusted while ok is true (a small tolerance covers the daemon updating a moment later)."""
+    raw = read(p["steam"])
+    try:
+        pct = int(round(float(raw)))
+    except (TypeError, ValueError):
+        return None
+    if not 0 <= pct <= 100:
+        return None
+    return {"pct": pct, "ok": cap is not None and abs(pct - steam_of(cap)) <= 2}
+
+
 def iio_value(p, name):
     """A measured value from the PMIC's IIO channels (already in micro-units), or None. The device number is not fixed."""
     try:
@@ -227,6 +248,7 @@ def state():
         "pending": bool(cfg) and pending(cfg, st if health_ok else None),
         "hold": hold,
         "cap": num(os.path.join(bat, "capacity")),
+        "steam": steam_percent(p, num(os.path.join(bat, "capacity"))),
         "online": online,
         "src": source(p) if online else None,
         "bat": {

@@ -115,3 +115,22 @@ The charger daemon publishes the USB-PD **contract** (`/run/deckardcharger/typec
 | `in_current_pm8550b_iin_fb_input` | input current | 0.25 to 0.29 A here, daemon 0.28 A |
 
 The contract is shown under Details ("Adapter agreed 15.00 V up to 3.00 A"). The input power under Details is measured volts times measured amps. A neighbouring channel, `iin_smb`, reads about 2.7 A at the same time and did not match the daemon's input current, so it is not used.
+
+## Two percentages: the battery's own and Steam's
+
+The levels and the big number on the page are the **battery's own reading** (the fuel gauge's `capacity`), which is the real state of charge and is stable across OS updates. Steam shows a different number: the charger daemon publishes its own `battery_percent` (`/run/deckardcharger/battery_percent`), and Steam, the status LED and the power monitor use that.
+
+For the internal battery the daemon's number is exact integer maths, read from its code (OS 0.4.5, `deckard_charge_daemon`): `steam = gauge * 100 / 90`, rounded down, and any gauge reading of 91 or more is 100. In other words the gauge's **90% is Steam's 100%**:
+
+| Gauge | 30 | 50 | 70 | 80 | 85 | 87 | 89 | 90 | 91 to 100 |
+|---|---|---|---|---|---|---|---|---|---|
+| Steam | 33 | 55 | 77 | 88 | 94 | 96 | 98 | 100 | 100 |
+
+Consequences:
+- The last ten gauge points are squashed into one Steam value, so Steam shows "100%" while the battery is still charging towards 100 (the gauge has been seen at 97 to 99 while plugged in).
+- Steam's numbers are coarser: 49, 59, 69, 79, 89 and 99 never appear.
+- A level set in Steam's units could never go above gauge 90, and "100" would not mean "no limit". That is why the levels stay in the battery's own units.
+
+So the page shows Steam's number in brackets next to the big number, and each level's Steam equivalent under it, for example `Pause at 85%  (Steam 94%)`. The Details panel starts with a short note explaining the difference.
+
+**Staying honest if the formula changes.** The page's copy of the formula is checked against the daemon's live number (`ok` in the backend's `steam` field, with a tolerance of 2 because the two files update a moment apart). If they disagree, for instance after an OS update changes the daemon, the level equivalents are hidden and only the daemon's real number is shown. If the daemon's number cannot be read, nothing about Steam is shown. The limiter itself never uses Steam's number.

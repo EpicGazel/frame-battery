@@ -30,7 +30,7 @@ class Base(unittest.TestCase):
         self.hw = FakeHW(self.tmp.name)
         self.saved = dict(os.environ)
         os.environ.update({"FB_SYSFS": self.hw.sysfs, "FB_RUN": self.hw.run, "FB_CONFIG": self.hw.config,
-                           "FB_LOG": self.hw.log, "FB_BOOT_ID": self.hw.boot, "FB_TYPEC": self.hw.typec, "FB_IIO": self.hw.iio})
+                           "FB_LOG": self.hw.log, "FB_BOOT_ID": self.hw.boot, "FB_TYPEC": self.hw.typec, "FB_IIO": self.hw.iio, "FB_STEAM": self.hw.steam})
 
     def tearDown(self):
         os.environ.clear()
@@ -119,6 +119,32 @@ class State(Base):
         self.hw.set_input(15000000, 100000)
         s = backend.state()["src"]
         self.assertEqual((s["mv"], s["ma"], s["neg_mv"], s["neg_ma"]), (15000, 100, None, None))
+
+    def test_steams_number_is_reported_next_to_the_gauges(self):
+        self.hw.set(cap=87)
+        s = backend.state()
+        self.assertEqual((s["cap"], s["steam"]), (87, {"pct": 96, "ok": True}))
+
+    def test_the_mapping_is_exactly_the_daemons_integer_maths(self):
+        known = {30: 33, 40: 44, 42: 46, 46: 51, 50: 55, 70: 77, 80: 88, 85: 94, 87: 96, 89: 98, 90: 100, 91: 100, 99: 100, 100: 100}
+        for g, want in known.items():
+            self.assertEqual(backend.steam_of(g), want, g)
+        self.assertEqual([g for g in range(101) if backend.steam_of(g) == 100][0], 90, "Steam reaches 100% at gauge 90")
+        self.assertEqual(len({backend.steam_of(g) for g in range(90, 101)}), 1, "the last ten points are squashed into one value")
+
+    def test_a_formula_that_stops_matching_the_live_number_turns_the_equivalents_off(self):
+        self.hw.set(cap=87)
+        self.hw.set_steam(87, raw="96.0\n"); self.assertTrue(backend.state()["steam"]["ok"])
+        self.hw.set_steam(87, raw="95.0\n"); self.assertTrue(backend.state()["steam"]["ok"], "one step of lag is tolerated")
+        self.hw.set_steam(87, raw="94.0\n"); self.assertTrue(backend.state()["steam"]["ok"], "two steps too")
+        self.hw.set_steam(87, raw="90.0\n")
+        s = backend.state()["steam"]
+        self.assertEqual((s["pct"], s["ok"]), (90, False), "the real number still shows, the equivalents are not trusted")
+
+    def test_steam_number_missing_or_garbage(self):
+        os.remove(self.hw.steam); self.assertIsNone(backend.state()["steam"])
+        for raw in ("", "abc\n", "-5\n", "250\n"):
+            self.hw.set_steam(50, raw=raw); self.assertIsNone(backend.state()["steam"], repr(raw))
 
     def test_the_device_number_of_the_measurement_does_not_matter(self):
         os.rename(os.path.join(self.hw.iio, "iio:device0"), os.path.join(self.hw.iio, "iio:device7"))

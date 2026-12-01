@@ -14,6 +14,7 @@ class FakeHW:
         self.log = os.path.join(self.root, "frame-battery.log")
         self.typec = os.path.join(self.root, "typec_contract")
         self.iio = os.path.join(self.root, "iio")
+        self.steam = os.path.join(self.root, "battery_percent")
         self.boot = os.path.join(self.root, "boot_id")
         for d in (os.path.join(self.sysfs, BAT), os.path.join(self.sysfs, CHG), self.run, os.path.dirname(self.config)):
             os.makedirs(d, exist_ok=True)
@@ -32,6 +33,7 @@ class FakeHW:
         self.put(CHG, "charge_type", "Standard")
         self.put(CHG, "charging_enable", 1)
         self.set_input(15028016, 292359)
+        self.set_steam(cap)
         with open(self.typec, "w") as f:
             f.write("Valid=1, Voltage=15000mV, Current=3000mA")
         with open(self.boot, "w") as f:
@@ -61,9 +63,16 @@ class FakeHW:
     def pause(self):
         return int(self.get(CHG, "charging_pause"))
 
+    def set_steam(self, cap, raw=None):
+        """The charger daemon's own percentage file, which follows the gauge by its integer formula unless raw text is given."""
+        t = cap * 100
+        with open(self.steam, "w") as f:
+            f.write(raw if raw is not None else "%.1f\n" % (100 if t > 9089 else t // 90))
+
     def set(self, cap=None, online=None, pause=None):
         if cap is not None:
             self.put(BAT, "capacity", cap)
+            self.set_steam(cap)
         if online is not None:
             self.put(CHG, "online", online)
         if pause is not None:

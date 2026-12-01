@@ -9,7 +9,7 @@ A battery charge limiter for the Valve Steam Frame, with a page for it in the [F
 While the headset is plugged in, it pauses charging at a chosen level and resumes at a lower one (default: pause at 90%, resume at 85%). While paused, the battery holds its level.
 
 On the page:
-- the battery percentage and one plain sentence ("Charging. Pauses at 90%")
+- the battery percentage with Steam's own number in brackets, for example "87% (Steam 96%)", and one plain sentence ("Charging. Pauses at 90%"). The two differ because Steam rescales the battery's reading; each level also shows its Steam equivalent. See "Two percentages" in docs/design.md.
 - a **Pause button** (at the top): tap to hold charging paused, tap again to release. It works whenever you are plugged in, including with the limiter off. A hold ends 7 minutes after you unplug, or at a reboot.
 - a **Limiter ON/OFF switch**: the levels only apply while it is on. Off means the automatic levels do nothing (a pause it set is released, and charging is left to the headset); a manual hold still works.
 - **big up and down arrows** for the pause and resume levels. Each tap snaps to the next multiple of 5, and the two levels stay at least 5 apart. Raising the pause level resumes charging at once if the battery is below the new level (it does not wait for the resume level).
