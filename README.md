@@ -12,7 +12,7 @@ Needs a Steam Frame with developer mode and Framey for the page.
 
 Install (run as your normal user; it asks for your sudo password):
 ```
-curl -fsSL https://raw.githubusercontent.com/EpicGazel/frame-battery/main/get.sh | bash
+curl -fsSL https://github.com/EpicGazel/frame-battery/raw/main/get.sh | bash -s -- --latest
 ```
 Then open Framey's Settings tab and tap **Reload modules**.
 
@@ -20,7 +20,7 @@ Update: run the same line again.
 
 Remove:
 ```
-curl -fsSL https://raw.githubusercontent.com/EpicGazel/frame-battery/main/get.sh | bash -s -- --uninstall
+curl -fsSL https://github.com/EpicGazel/frame-battery/raw/main/get.sh | bash -s -- --uninstall
 ```
 
 From a clone: `sudo ./install.sh` to install, `sudo ./uninstall.sh` to remove.
@@ -33,7 +33,7 @@ While plugged in, it pauses charging at a level you choose and resumes at a lowe
 
 **One line**, in a terminal on the headset, as your normal user:
 ```
-curl -fsSL https://raw.githubusercontent.com/EpicGazel/frame-battery/main/get.sh | bash
+curl -fsSL https://github.com/EpicGazel/frame-battery/raw/main/get.sh | bash -s -- --latest
 ```
 It shows what it is about to do and asks before changing anything, then installs and starts the limiter. `--dry-run` shows the plan and changes nothing.
 

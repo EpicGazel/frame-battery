@@ -11,6 +11,7 @@
 #   --dest DIR         where the plugin folder goes (default: ~/framey/plugins/battery, or ~/.local/share/frame-battery without Framey)
 #   --yes, -y          do not ask for confirmation
 #   --dry-run          show the plan and change nothing
+#   --latest           install the newest release tag instead of main
 #   --uninstall        remove the limiter and the folder this script installed
 #   --archive-url URL  download this zip instead of the GitHub archive (mirrors, testing)
 #   -- ARGS...          everything after -- is passed on to install.sh (or uninstall.sh), for example --adopt
@@ -24,7 +25,7 @@
 
 main() {
   set -euo pipefail
-  local repo="${FB_REPO:-EpicGazel/frame-battery}" ref="${FB_REF:-main}" url="" dest="" yes=0 dry=0 uninstall=0
+  local repo="${FB_REPO:-EpicGazel/frame-battery}" ref="${FB_REF:-main}" url="" dest="" yes=0 dry=0 uninstall=0 latest=0
   local sudo_cmd="${FB_SUDO-sudo}" extra=()
   say() { echo "==> $*"; }
   die() { echo "get.sh: $*" >&2; exit 1; }
@@ -36,6 +37,7 @@ frame-battery one-line installer (run as your normal user).
   --dest DIR         plugin folder (default: ~/framey/plugins/battery, else ~/.local/share/frame-battery)
   --yes, -y          do not ask for confirmation
   --dry-run          show the plan and change nothing
+  --latest           install the newest release tag instead of main
   --uninstall        remove the limiter and the folder this script installed
   --archive-url URL  download this zip instead of the GitHub archive
   -- ARGS...         passed on to install.sh (or uninstall.sh), for example --adopt
@@ -50,6 +52,7 @@ USAGE
       --archive-url) url="${2:?--archive-url needs a URL}"; shift ;;
       --yes|-y) yes=1 ;;
       --dry-run) dry=1 ;;
+      --latest) latest=1 ;;
       --uninstall) uninstall=1 ;;
       -h|--help) usage; return 0 ;;
       --) shift; extra=("$@"); break ;;
@@ -78,9 +81,18 @@ USAGE
     return 0
   fi
 
+  if [ "$latest" -eq 1 ] && [ -n "$url" ]; then ref="latest"; fi
   if [ -z "$url" ]; then
     [[ "$repo" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || die "the repository must look like OWNER/NAME, not: $repo"
     case "$repo" in OWNER/*) die "this copy still has the placeholder repository name (OWNER). Pass --repo owner/name, or run ./set-repo.sh owner/name" ;; esac
+    if [ "$latest" -eq 1 ]; then
+      if [ -n "${FB_LATEST_REF:-}" ]; then
+        ref="$FB_LATEST_REF"
+      else
+        ref="$(curl -fsSL --max-time 10 "https://api.github.com/repos/$repo/releases/latest" 2>/dev/null | python3 -c 'import sys,json; print(json.load(sys.stdin).get("tag_name",""))' 2>/dev/null || true)"
+        [ -n "$ref" ] || die "could not resolve the latest release of $repo"
+      fi
+    fi
     [[ "$ref" =~ ^[A-Za-z0-9._/-]+$ ]] && [[ "$ref" != *..* ]] || die "unsupported characters in --ref: $ref"
     url="https://github.com/$repo/archive/$ref.zip"
   fi
