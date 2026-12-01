@@ -41,28 +41,28 @@ Framey.register({
 
     // [label, background, text colour, tappable]
     var TOGGLE = {
-      charging: ["Charging  -  tap to pause", GREEN, DARK, true],
-      off: ["Charging  -  tap to pause", GREEN, DARK, true],
-      paused: ["Paused by the limiter  -  tap to hold", ORANGE, DARK, true],
-      hold_pause: ["Paused (held)  -  tap to release", ORANGE, DARK, true],
+      charging: ["Charging - tap to pause", GREEN, DARK, true],
+      off: ["Charging - tap to pause", GREEN, DARK, true],
+      paused: ["Limiter paused - tap to hold", ORANGE, DARK, true],
+      hold_pause: ["Pause held - tap to release", ORANGE, DARK, true],
       device_paused: ["Paused by the device", TILE, GREY, false],
       unplugged: ["Unplugged", TILE, GREY, false],
       error: ["Unavailable", TILE, GREY, false]
     };
 
     var banner = el("font-size:18px;color:" + RED + ";margin-bottom:8px");
-    var big = el("font-size:60px;font-weight:700;line-height:1.1", "--%");
+    var big = el("font-size:56px;font-weight:700;line-height:1.1", "--%");
     var steam = el("font-size:22px;color:" + GREY, "");
     steam.dataset.k = "steam";
     var headline = el("display:flex;align-items:baseline;gap:14px");
     headline.append(big, steam);
     var sentence = el("font-size:21px;margin:2px 0 4px");
     sentence.dataset.k = "sentence";
-    var hint = el("font-size:17px;color:" + GREY + ";margin-bottom:10px");
+    var hint = el("font-size:17px;color:" + GREY + ";margin-bottom:6px");
 
-    var toggle = button("--", "height:76px;font-size:23px;margin-bottom:10px", function () { onToggle(); });
+    var toggle = button("--", "height:72px;font-size:23px;margin-bottom:8px", function () { onToggle(); });
     toggle.dataset.k = "toggle";
-    var master = button("--", "height:64px;font-size:22px;margin-bottom:12px", function () { onMaster(); });
+    var master = button("--", "height:60px;font-size:22px;margin-bottom:10px", function () { onMaster(); });
     master.dataset.k = "enabled";
 
     var spin = {};
@@ -82,14 +82,14 @@ Framey.register({
       spin[k] = { down: down, up: up, val: val, sub: sub };
       return row;
     }
-    var pauseRow = spinner("pause", "Pause charging at");
-    var resumeRow = spinner("resume", "Resume charging at");
+    var pauseRow = spinner("pause", "Pause at");
+    var resumeRow = spinner("resume", "Resume at");
 
-    var info = el("margin:6px 0 12px");
+    var info = el("margin:2px 0 8px");
     info.dataset.k = "info";
     var rows = {};
     function infoRow(key, label) {
-      var row = el("display:flex;justify-content:space-between;font-size:19px;padding:3px 0");
+      var row = el("display:flex;justify-content:space-between;font-size:19px;padding:2px 0");
       var v = el("color:#fff", "--");
       v.dataset.k = key;
       row.append(el("color:" + GREY, label), v);
@@ -100,11 +100,11 @@ Framey.register({
     infoRow("time", "Time");
     infoRow("temp", "Temperature");
     infoRow("health", "Health");
-    infoRow("cycles", "Cycles");
 
-    var more = button("Details", "height:50px;font-size:18px;margin-bottom:8px", function () { showDetails = !showDetails; paint(); });
+    var more = button("Details", "height:46px;font-size:18px;margin-bottom:8px", function () { showDetails = !showDetails; paint(); });
     more.dataset.k = "details";
     var raw = el("white-space:pre-wrap");
+    raw.dataset.k = "raw";
     var logbox = el("font-size:15px;white-space:pre-wrap;word-break:break-word");
     logbox.dataset.k = "log";
     var detail = el("font-size:16px;color:" + GREY + ";display:none;margin-bottom:8px");
@@ -147,7 +147,7 @@ Framey.register({
       toggle.style.background = label[1];
       toggle.style.color = label[2];
       toggle.style.opacity = label[3] ? "1" : "0.55";
-      master.textContent = s.cfg.enabled ? "Limiter ON  -  tap to turn off" : "Limiter OFF  -  tap to turn on";
+      master.textContent = s.cfg.enabled ? "Limiter ON - tap to turn off" : "Limiter OFF - tap to turn on";
       master.style.background = s.cfg.enabled ? BLUE : TILE;
       master.style.color = s.cfg.enabled ? "#fff" : GREY;
       ["pause", "resume"].forEach(function (k) {
@@ -161,15 +161,15 @@ Framey.register({
       rows.power.textContent = b.w === null ? "--" : Math.abs(b.w) < 0.05 ? "0.0 W" : (b.w > 0 ? "+" : "-") + Math.abs(b.w).toFixed(1) + " W";
       rows.time.textContent = held ? "--" : b.w !== null && b.w >= 0 && s.online ? "full in " + dur(b.to_full_s) : "empty in " + dur(b.to_empty_s);
       rows.temp.textContent = b.temp_c === null ? "--" : b.temp_c.toFixed(1) + " C";
-      rows.health.textContent = b.health || "--";
-      rows.cycles.textContent = b.cycles === null ? "--" : String(b.cycles);
+      rows.health.textContent = (b.health || "--") + (b.cycles === null ? "" : ", " + b.cycles + " cycles");
 
       more.textContent = showDetails ? "Hide details" : "Details";
       detail.style.display = showDetails ? "block" : "none";
       var adapter = s.src && s.src.neg_mv !== null && s.src.neg_mv !== undefined ? "Adapter agreed " + (s.src.neg_mv / 1000).toFixed(2) + " V up to " + (s.src.neg_ma / 1000).toFixed(2) + " A" : "Adapter: not negotiated";
-      var inw = s.src && s.src.mv !== null && s.src.ma !== null ? ", drawing " + (s.src.mv * s.src.ma / 1e6).toFixed(1) + " W" : "";
+      var measured = s.src && s.src.mv !== null && s.src.ma !== null;
+      var inw = measured ? "\nInput " + (s.src.mv / 1000).toFixed(2) + " V, " + (s.src.ma / 1000).toFixed(2) + " A = " + (s.src.mv * s.src.ma / 1e6).toFixed(1) + " W" : "";
       raw.textContent = adapter + inw + "\nBattery " + (b.mv === null ? "--" : b.mv) + " mV, " + (b.ma === null ? "--" : b.ma) + " mA, " + (b.status || "--") +
-        "\nCharger " + (s.chg.status || "--") + ", type " + (s.chg.type || "--") + ", pause flag " + s.chg.pause + ", enable flag " + s.chg.enable +
+        "\nCharger " + (s.chg.status || "--") + ", " + (s.chg.type || "--") + "\nFlags pause " + s.chg.pause + ", enable " + s.chg.enable +
         "\nLimiter " + (s.limiter || "not running");
       logbox.textContent = s.log && s.log.length ? s.log.map(shorten).join("\n") : "No activity yet";
     }

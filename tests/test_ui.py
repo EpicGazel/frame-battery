@@ -80,8 +80,8 @@ class UI(unittest.TestCase):
         for want in ("62%", "Charging. Pauses at 90%", "Plugged in  15.03 V  0.29 A", "+21.3 W", "full in 1h 25m", "32.3 C", "Good", "42"):
             self.assertIn(want, t)
         self.assertEqual(self.text("pause-val"), "90%"); self.assertEqual(self.text("resume-val"), "85%")
-        self.assertEqual(self.text("toggle"), "Charging  -  tap to pause")
-        self.assertEqual(self.text("enabled"), "Limiter ON  -  tap to turn off")
+        self.assertEqual(self.text("toggle"), "Charging - tap to pause")
+        self.assertEqual(self.text("enabled"), "Limiter ON - tap to turn off")
 
     def test_steams_value_sits_next_to_the_big_number_in_brackets(self):
         self.show(make_state(cap=87, steam={"pct": 96, "ok": True}))
@@ -129,6 +129,17 @@ class UI(unittest.TestCase):
         finally:
             js.close()
 
+    def test_health_and_cycles_share_one_row_and_the_level_labels_are_short(self):
+        self.show(make_state())
+        self.assertEqual(self.text("health"), "Good, 42 cycles")
+        t = self.text()
+        self.assertIn("Pause at", t); self.assertIn("Resume at", t)
+        self.assertNotIn("Pause charging at", t); self.assertNotIn("Cycles", t)
+        self.show(make_state(bat=dict(BASE["bat"], cycles=None, health="Fair")))
+        self.assertEqual(self.text("health"), "Fair")
+        self.show(make_state(bat=dict(BASE["bat"], cycles=None, health=None)))
+        self.assertEqual(self.text("health"), "--")
+
     def test_volts_and_amps_are_the_measured_input_with_two_decimals(self):
         self.show(make_state(src={"mv": 14800, "ma": 2750, "neg_mv": 15000, "neg_ma": 3000}))
         self.assertIn("Plugged in  14.80 V  2.75 A", self.text())
@@ -140,12 +151,16 @@ class UI(unittest.TestCase):
         self.show(make_state())
         d = self.text("detail")
         self.assertIn("Adapter agreed 15.00 V up to 3.00 A", d)
-        self.assertIn("drawing 4.4 W", d)
+        self.assertIn("Input 15.03 V, 0.29 A = 4.4 W", d)
+        self.assertIn("Charger Charging, Standard", d); self.assertIn("Flags pause 0, enable 1", d)
+        lines = self.text("raw").split("\n")
+        self.assertEqual(len(lines), 6, lines)
+        self.assertLessEqual(max(len(x) for x in lines), 40, "a raw line this long would wrap onto a lone word: %r" % lines)
 
     def test_without_a_measurement_only_plugged_in_is_shown(self):
         self.show(make_state(src={"mv": None, "ma": None, "neg_mv": 15000, "neg_ma": 3000}))
         self.assertIn("Plugged in", self.text()); self.assertNotIn(" V  ", self.text().split("Details")[0])
-        self.assertIn("Adapter agreed 15.00 V up to 3.00 A", self.text("detail")); self.assertNotIn("drawing", self.text("detail"))
+        self.assertIn("Adapter agreed 15.00 V up to 3.00 A", self.text("detail")); self.assertNotIn("Input ", self.text("detail"))
         self.show(make_state(src=None))
         self.assertIn("Adapter: not negotiated", self.text("detail"))
 
@@ -174,7 +189,7 @@ class UI(unittest.TestCase):
     def test_paused_by_the_limiter_offers_a_manual_hold(self):
         self.show(make_state(mode="paused", cap=88, chg={"status": "Not charging", "type": "Standard", "pause": 1, "enable": 1}))
         self.assertIn("Paused. Resumes at 85%", self.text())
-        self.assertEqual(self.text("toggle"), "Paused by the limiter  -  tap to hold")
+        self.assertEqual(self.text("toggle"), "Limiter paused - tap to hold")
         self.clear(); self.click("toggle")
         self.assertEqual([c["arg"] for c in self.calls("hold")], ["pause"])
 
@@ -210,15 +225,15 @@ class UI(unittest.TestCase):
     def test_hold_view_shows_countdown_and_how_to_end_it(self):
         self.show(make_state(mode="hold_pause", hold={"mode": "pause", "release_in_s": 332}))
         self.assertIn("Held: charging paused", self.text()); self.assertIn("hold ends in 5:32", self.text())
-        self.assertEqual(self.text("toggle"), "Paused (held)  -  tap to release")
+        self.assertEqual(self.text("toggle"), "Pause held - tap to release")
         self.show(make_state(mode="hold_pause", hold={"mode": "pause", "release_in_s": None}))
         self.assertNotIn("hold ends", self.text())
 
     def test_off_view_still_offers_the_manual_pause(self):
         self.show(make_state(mode="off", cfg={"enabled": False, "pause": 90, "resume": 85, "hold": None}))
         self.assertIn("Limiter off. Normal charging.", self.text())
-        self.assertEqual(self.text("enabled"), "Limiter OFF  -  tap to turn on")
-        self.assertEqual(self.text("toggle"), "Charging  -  tap to pause")
+        self.assertEqual(self.text("enabled"), "Limiter OFF - tap to turn on")
+        self.assertEqual(self.text("toggle"), "Charging - tap to pause")
         self.clear(); self.click("toggle")
         self.assertEqual([c["arg"] for c in self.calls("hold")], ["pause"])
 
@@ -233,6 +248,14 @@ class UI(unittest.TestCase):
         self.assertEqual(self.js.eval("__find(root,'toggle').onclick === null"), "false")
         self.show(make_state())
         self.assertNotIn("out of date", self.text())
+
+    def test_every_button_label_fits_on_one_line(self):
+        for mode in ("charging", "paused", "device_paused", "hold_pause", "off", "unplugged", "error"):
+            self.setUp_fresh(); self.show(make_state(mode=mode))
+            self.assertLessEqual(len(self.text("toggle")), 30, "%s: %r" % (mode, self.text("toggle")))
+        for enabled in (True, False):
+            self.setUp_fresh(); self.show(make_state(cfg={"enabled": enabled, "pause": 90, "resume": 85, "hold": None}))
+            self.assertLessEqual(len(self.text("enabled")), 30, self.text("enabled"))
 
     def test_every_status_sentence_fits_on_one_line(self):
         for mode in ("charging", "paused", "device_paused", "hold_pause", "off", "unplugged", "error"):
