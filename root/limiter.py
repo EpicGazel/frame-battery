@@ -11,7 +11,8 @@ flag reads "paused" and this service did not set it (the device did, or another 
   unplugged            -> release our pause (limiter idle); a "pause" hold is kept for up to HOLD_RELEASE_S after unplug
   hold "pause"         -> pause (and keep paused), whether or not the limiter is switched on
   limiter switched off -> the automatic levels do nothing and our pause is released (a manual "pause" hold still works)
-  otherwise            -> pause at capacity >= pause level; release our pause at capacity <= resume level (hysteresis)
+  otherwise            -> pause at capacity >= pause level; release our pause at capacity <= resume level (hysteresis).
+                          Raising the pause level releases our pause at once if capacity is now below the new level.
 
 The only user-writable input is the settings file (JSON). It is opened without following symlinks, must be a regular
 file of at most MAX_CONFIG_BYTES, and every value is range-checked. A bad file is ignored and the last good settings stay
@@ -33,7 +34,7 @@ import stat
 import sys
 import time
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 DEFAULTS = {"enabled": True, "pause": 90, "resume": 85}
 PAUSE_MIN, PAUSE_MAX = 50, 100
 RESUME_MIN = 40
@@ -169,6 +170,7 @@ class Limiter:
         self.last_log = None
         self.last_status = None
         self.stop = False
+        self.recheck = False
         self._load_state()
 
     def log(self, msg):
@@ -236,6 +238,8 @@ class Limiter:
             keep = (cfg["enabled"], cfg["pause"], cfg["resume"])
             if keep != (self.cfg["enabled"], self.cfg["pause"], self.cfg["resume"]) or self.applied is None:
                 self.log("settings: limiter %s, pause at %d%%, resume at %d%%" % ("on" if cfg["enabled"] else "off", cfg["pause"], cfg["resume"]))
+        if cfg["pause"] > self.cfg["pause"]:
+            self.recheck = True          # the pause level was raised: charging that was waiting for it may resume now
         self.cfg = cfg
 
     def set_pause(self, value, why):
@@ -318,8 +322,11 @@ class Limiter:
             want, why, mode = 1, "capacity %d%% >= %d%%: paused charging" % (cap, cfg["pause"]), None
         elif cap <= cfg["resume"]:
             want, why, mode = 0, "capacity %d%% <= %d%%: resumed charging" % (cap, cfg["resume"]), None
+        elif self.recheck and cap < cfg["pause"]:
+            want, why, mode = 0, "pause level raised to %d%%: resumed charging at %d%%" % (cfg["pause"], cap), None
         else:
             want, why, mode = None, None, None
+        self.recheck = False
         if want == 1 and pause_now == 0:
             pause_now = self.set_pause(1, why)
             if pause_now == 1:

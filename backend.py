@@ -13,7 +13,7 @@ import re
 import time
 import uuid
 
-LIMITER_VERSION = "0.2.0"
+LIMITER_VERSION = "0.3.0"
 PAUSE_MIN, PAUSE_MAX = 50, 100
 RESUME_MIN = 40
 GAP = 5

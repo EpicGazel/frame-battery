@@ -80,6 +80,7 @@ Framey.register({
     function infoRow(key, label) {
       var row = el("display:flex;justify-content:space-between;font-size:19px;padding:3px 0");
       var v = el("color:#fff", "--");
+      v.dataset.k = key;
       row.append(el("color:" + GREY, label), v);
       info.append(row);
       rows[key] = v;
@@ -142,7 +143,7 @@ Framey.register({
       });
 
       var b = s.bat;
-      rows.power.textContent = b.w === null ? "--" : (b.w >= 0 ? b.w.toFixed(1) + " W in" : (-b.w).toFixed(1) + " W out");
+      rows.power.textContent = b.w === null ? "--" : Math.abs(b.w) < 0.05 ? "0.0 W" : (b.w > 0 ? "+" : "-") + Math.abs(b.w).toFixed(1) + " W";
       rows.time.textContent = held ? "--" : b.w !== null && b.w >= 0 && s.online ? "full in " + dur(b.to_full_s) : "empty in " + dur(b.to_empty_s);
       rows.temp.textContent = b.temp_c === null ? "--" : b.temp_c.toFixed(1) + " C";
       rows.health.textContent = b.health || "--";

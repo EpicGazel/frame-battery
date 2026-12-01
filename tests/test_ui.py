@@ -76,7 +76,7 @@ class UI(unittest.TestCase):
     def test_charging_view(self):
         self.show(make_state())
         t = self.text()
-        for want in ("62%", "Charging. Pauses at 90%", "Plugged in  15.03 V  0.29 A", "21.3 W in", "full in 1h 25m", "32.3 C", "Good", "42"):
+        for want in ("62%", "Charging. Pauses at 90%", "Plugged in  15.03 V  0.29 A", "+21.3 W", "full in 1h 25m", "32.3 C", "Good", "42"):
             self.assertIn(want, t)
         self.assertEqual(self.text("pause-val"), "90%"); self.assertEqual(self.text("resume-val"), "85%")
         self.assertEqual(self.text("toggle"), "Charging  -  tap to pause")
@@ -142,10 +142,16 @@ class UI(unittest.TestCase):
         self.show(make_state(mode="unplugged", online=False, src=None, bat=dict(BASE["bat"], w=-12.3, to_empty_s=7200)))
         t = self.text()
         self.assertIn("Not plugged in. Limiter idle.", t); self.assertIn("On battery", t)
-        self.assertIn("12.3 W out", t); self.assertIn("empty in 2h 00m", t)
+        self.assertIn("-12.3 W", t); self.assertIn("empty in 2h 00m", t)
         self.assertEqual(self.text("toggle"), "Unplugged")
         self.clear(); self.click("toggle")
         self.assertEqual(self.calls("hold"), [])
+
+    def test_power_is_a_signed_number(self):
+        for w, expect in ((21.3, "+21.3 W"), (-12.3, "-12.3 W"), (0.0, "0.0 W"), (-0.01, "0.0 W"), (0.04, "0.0 W"), (0.1, "+0.1 W"), (-0.1, "-0.1 W")):
+            self.setUp_fresh(); self.show(make_state(bat=dict(BASE["bat"], w=w)))
+            self.assertEqual(self.text("power"), expect, w)
+        self.assertNotIn(" in", self.text("power")); self.assertNotIn("out", self.text("power"))
 
     def test_nonsense_times_are_hidden(self):
         # the gauge reports about 102 hours while charging is paused; that must not be shown

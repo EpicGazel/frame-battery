@@ -12,8 +12,8 @@ On the page:
 - the battery percentage and one plain sentence ("Charging. Pauses at 90%")
 - a **Pause button** (at the top): tap to hold charging paused, tap again to release. It works whenever you are plugged in, including with the limiter off. A hold ends 7 minutes after you unplug, or at a reboot.
 - a **Limiter ON/OFF switch**: the levels only apply while it is on. Off means the automatic levels do nothing (a pause it set is released, and charging is left to the headset); a manual hold still works.
-- **big up and down arrows** for the pause and resume levels. Each tap snaps to the next multiple of 5, and the two levels stay at least 5 apart.
-- the **measured** input volts and amps (two decimals, they move with the load), battery power in or out, time to full or empty, temperature, health, cycle count
+- **big up and down arrows** for the pause and resume levels. Each tap snaps to the next multiple of 5, and the two levels stay at least 5 apart. Raising the pause level resumes charging at once if the battery is below the new level (it does not wait for the resume level).
+- the **measured** input volts and amps (two decimals, they move with the load), battery power as a signed number (+ charging, - discharging), time to full or empty, temperature, health, cycle count
 - a **Details** button that opens the adapter's agreed contract (for example 15 V up to 3 A), the input power, the raw battery and charger values, and the last few lines of the log
 - a banner if the limiter is not running or rejected the settings
 

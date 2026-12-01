@@ -73,6 +73,8 @@ A `.timer` or `.path` unit file is not on the OS keep list, so this design uses 
 | none | yes | on | at or below the resume level | release |
 | none | yes | on | in between | nothing |
 
+**Raising the pause level** is a special case: if the limiter had paused charging and the battery is now below the new, higher level, charging resumes at once instead of waiting for the resume level. This check happens once, when the level is raised. Lowering a level, or changing something else, never releases a pause by itself.
+
 A pass runs every 30 s, and immediately when the settings file changes (the loop checks the file's stat every 2 s). At 2.65 A the battery gains about 1% per 105 s, so a 30 s gap overshoots by at most about 0.3%.
 
 Modes reported to the page: `charging`, `paused` (ours), `device_paused`, `hold_pause`, `off`, `unplugged`, `error`.

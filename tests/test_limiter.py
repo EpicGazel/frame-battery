@@ -151,6 +151,74 @@ class LimiterSwitch(Base):
         self.assertEqual(self.hw.pause, 1)
 
 
+class RaisingTheLevel(Base):
+    """Raising the pause level resumes charging at once if the battery is now below it, instead of waiting for the resume level."""
+
+    def paused_at(self, cap, levels):
+        self.hw.write_config(levels)
+        lim = self.make(); self.hw.set(cap=cap); lim.once()
+        return lim
+
+    def change(self, lim, levels, stamp):
+        self.hw.write_config(levels); os.utime(self.hw.config, (stamp, stamp))
+        return lim.once()
+
+    def test_raising_the_pause_level_resumes_charging_straight_away(self):
+        lim = self.paused_at(87, {"pause": 80, "resume": 75})
+        self.assertEqual(self.hw.pause, 1)
+        st = self.change(lim, {"pause": 90, "resume": 75}, 5)
+        self.assertEqual((self.hw.pause, st["mode"], st["owns_pause"]), (0, "charging", False))
+        self.assertIn("pause level raised to 90%: resumed charging at 87%", self.log_text())
+
+    def test_it_still_pauses_at_the_new_level(self):
+        lim = self.paused_at(87, {"pause": 80, "resume": 75})
+        self.change(lim, {"pause": 90, "resume": 75}, 5)
+        self.hw.set(cap=90); lim.once()
+        self.assertEqual(self.hw.pause, 1)
+
+    def test_a_raise_that_is_still_at_or_below_the_battery_keeps_it_paused(self):
+        lim = self.paused_at(87, {"pause": 80, "resume": 75})
+        st = self.change(lim, {"pause": 85, "resume": 75}, 5)
+        self.assertEqual((self.hw.pause, st["mode"]), (1, "paused"))
+
+    def test_lowering_or_leaving_the_level_does_not_release(self):
+        lim = self.paused_at(92, {"pause": 90, "resume": 80})
+        for levels, stamp in (({"pause": 85, "resume": 80}, 5), ({"pause": 85, "resume": 70}, 6), ({"pause": 85, "resume": 70, "enabled": True}, 7)):
+            st = self.change(lim, levels, stamp)
+            self.assertEqual((self.hw.pause, st["mode"]), (1, "paused"), levels)
+
+    def test_the_battery_between_the_levels_stays_paused_without_a_change(self):
+        lim = self.paused_at(92, {"pause": 90, "resume": 80})
+        self.hw.set(cap=85)                      # drained into the band: hysteresis keeps it paused
+        for _ in range(3):
+            self.assertEqual(lim.once()["mode"], "paused")
+
+    def test_the_check_happens_once_not_on_every_pass(self):
+        lim = self.paused_at(87, {"pause": 80, "resume": 75})
+        self.change(lim, {"pause": 90, "resume": 75}, 5)       # resumed
+        self.hw.set(cap=92); lim.once(); self.assertEqual(self.hw.pause, 1)
+        self.hw.set(cap=88); lim.once()                         # back in the band, no new raise: stays paused
+        self.assertEqual(self.hw.pause, 1)
+
+    def test_a_raise_does_not_touch_a_pause_hold_or_a_device_pause(self):
+        self.hw.write_config({"pause": 80, "resume": 75, "hold": self.hold("pause")})
+        lim = self.make(); self.hw.set(cap=87); lim.once()
+        st = self.change(lim, {"pause": 90, "resume": 75, "hold": self.hold("pause")}, 5)
+        self.assertEqual((self.hw.pause, st["mode"]), (1, "hold_pause"))
+        self.setUp()
+        lim = self.paused_at(50, {"pause": 80, "resume": 75}); self.hw.set(pause=1)       # a pause we did not set
+        st = self.change(lim, {"pause": 90, "resume": 75}, 5)
+        self.assertEqual((self.hw.pause, st["mode"]), (1, "device_paused"))
+
+    def test_raising_the_resume_level_above_the_battery_also_resumes(self):
+        lim = self.paused_at(92, {"pause": 90, "resume": 80})
+        self.hw.set(cap=87); lim.once()                                     # drained into the band: still paused
+        st = self.change(lim, {"pause": 90, "resume": 85}, 5)
+        self.assertEqual((self.hw.pause, st["mode"]), (1, "paused"), "87 is above resume 85: still waiting")
+        st = self.change(lim, {"pause": 95, "resume": 90}, 6)
+        self.assertEqual((self.hw.pause, st["mode"]), (0, "charging"), "87 is now at or below resume 90")
+
+
 class Ownership(Base):
     """The limiter only undoes a pause it set itself; it never forces charging on."""
 
